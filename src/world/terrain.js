@@ -396,6 +396,7 @@ export function buildTerrariumWorld(scene) {
   const darkHoleMat = new THREE.MeshBasicMaterial({ color: 0x140b07 });
   const collarMat = new THREE.MeshStandardMaterial({ color: 0x9b462d, roughness: 0.92 });
   const entranceQuats = {};
+  const entranceCollars = {};
   ['S_MOUND_LIP', 'S_EAST_LIP', 'S_WEST_LIP'].forEach((id, idx) => {
     const n = NODES[id];
     const r = idx === 0 ? 0.56 : 0.42;
@@ -418,6 +419,7 @@ export function buildTerrariumWorld(scene) {
     collar.rotation.x = Math.PI / 2;
     collar.position.y = 0.025;
     portal.add(collar);
+    entranceCollars[id] = collar;
     worldGroup.add(portal);
   });
 
@@ -556,6 +558,7 @@ export function buildTerrariumWorld(scene) {
     };
   };
 
+  const surfacePathMats = new Map();
   for (const edge of EDGES) {
     if (edge.tunnel) {
       const pad = 0.74;
@@ -609,7 +612,10 @@ export function buildTerrariumWorld(scene) {
         const z = na.z + (nb.z - na.z) * t;
         pts.push({ x, y: getSurfaceY(x, z) + 0.024, z });
       }
-      worldGroup.add(makeShelf(pts, 0.2, shaftTrackMat, 0));
+      const pMat = shaftTrackMat.clone();
+      const shelf = makeShelf(pts, 0.2, pMat, 0);
+      worldGroup.add(shelf);
+      surfacePathMats.set(edge.id, { mat: pMat, mesh: shelf });
     }
   }
 
@@ -915,6 +921,81 @@ export function buildTerrariumWorld(scene) {
   entranceObstacle.visible = false;
   worldGroup.add(entranceObstacle);
 
+  // 6i-2. Discarded dry leaves pushed aside on the mound slope (never vanish into thin air!)
+  const discardedLeafMeshes = [];
+  const olhLip = NODES.S_MOUND_LIP;
+  for (let i = 0; i < 5; i++) {
+    const dl = entranceObstacle.clone();
+    const dx = olhLip.x - 1.95 - (i % 3) * 0.52 - rand() * 0.25;
+    const dz = olhLip.z - 0.55 - Math.floor(i / 3) * 0.85 - rand() * 0.2;
+    dl.position.set(dx, getSurfaceY(dx, dz) + 0.08, dz);
+    dl.rotation.set(0.18 + (rand() - 0.5) * 0.2, 0.4 + i * 0.85, (rand() - 0.5) * 0.16);
+    dl.scale.setScalar(0.76 + rand() * 0.16);
+    dl.visible = false;
+    worldGroup.add(dl);
+    discardedLeafMeshes.push(dl);
+  }
+
+  // 6i-3. Real excavated clay piles accumulating around each entrance as ants clear collapses & debris
+  const freshClayMat = new THREE.MeshStandardMaterial({ color: 0xc95e3a, roughness: 0.94 });
+  const moundDeposits = {};
+  ['S_MOUND_LIP', 'S_EAST_LIP', 'S_WEST_LIP'].forEach((id) => {
+    const n = NODES[id];
+    const baseR = id === 'S_MOUND_LIP' ? 0.82 : 0.62;
+    const list = [];
+    for (let i = 0; i < 16; i++) {
+      const ang = (i / 16) * Math.PI * 2 + rand() * 0.35;
+      const rad = baseR + Math.floor(i / 8) * 0.36 + rand() * 0.22;
+      const px = n.x + Math.cos(ang) * rad;
+      const pz = Math.min(WORLD.frontZ - 0.14, n.z + Math.sin(ang) * rad * 0.65);
+      const clod = new THREE.Mesh(new THREE.DodecahedronGeometry(0.11 + rand() * 0.05, 0), freshClayMat);
+      clod.position.set(px, getSurfaceY(px, pz) + 0.06, pz);
+      clod.scale.set(1.25, 0.68 + rand() * 0.35, 1.1);
+      clod.rotation.set(rand() * 3, rand() * 3, rand() * 3);
+      clod.visible = false;
+      worldGroup.add(clod);
+      list.push(clod);
+    }
+    moundDeposits[id] = list;
+  });
+
+  // 6i-4. Interior loose landslide debris clods resting on each chamber floor until ants sweep them away
+  const chamberDebrisMap = new Map();
+  const debrisMat = new THREE.MeshStandardMaterial({ color: 0x6e311d, roughness: 0.97 });
+  for (const ch of CHAMBERS) {
+    const clods = [];
+    for (let i = 0; i < 6; i++) {
+      const fx = ch.x + ((i / 5) - 0.5) * ch.rx * 1.18 + (rand() - 0.5) * 0.18;
+      const fy = getChamberFloorY(ch, fx) + 0.06;
+      const cMesh = new THREE.Mesh(new THREE.DodecahedronGeometry(0.12 + (i % 2) * 0.04, 0), debrisMat);
+      cMesh.position.set(fx, fy, ch.z - 0.08 + (rand() - 0.5) * 0.2);
+      cMesh.scale.set(1.25, 0.72, 1.0);
+      cMesh.visible = false;
+      worldGroup.add(cMesh);
+      clods.push(cMesh);
+    }
+    chamberDebrisMap.set(ch.id, clods);
+  }
+
+  // 6i-5. Freshly-packed clay repair patches marking cleared tunnels (tangent-aligned to slope)
+  const repairedPatchMat = new THREE.MeshStandardMaterial({ color: 0xbf7d52, roughness: 0.9, side: THREE.DoubleSide });
+  const repairedPatches = new Map();
+  for (const edge of EDGES) {
+    if (!edge.collapsible) continue;
+    const p = evalTunnelFloorPose(edge, 0.5);
+    const p0 = evalTunnelFloorPose(edge, 0.44);
+    const p1 = evalTunnelFloorPose(edge, 0.56);
+    const patch = new THREE.Mesh(new THREE.CircleGeometry(0.32, 10), repairedPatchMat);
+    const tangent = new THREE.Vector3(p1.x - p0.x, p1.y - p0.y, p1.z - p0.z).normalize();
+    const normal = new THREE.Vector3(-tangent.y, tangent.x, 0).normalize();
+    if (normal.y < 0) normal.negate();
+    patch.position.set(p.x, p.y + 0.028, p.z - 0.03);
+    patch.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), normal);
+    patch.visible = false;
+    worldGroup.add(patch);
+    repairedPatches.set(edge.id, patch);
+  }
+
   // 6j. Two wide, soft subterranean chamber fill lights (4x faster than 8 point lights!)
   const chamberLights = [];
   const lightSpecs = [
@@ -927,6 +1008,9 @@ export function buildTerrariumWorld(scene) {
     scene.add(pl);
     chamberLights.push(pl);
   });
+
+  const cBaseTrail = new THREE.Color(0x875133);
+  const cWornTrail = new THREE.Color(0xc98b5b);
 
   // Update visual props based on live simulation state
   function updateEcology(state, time) {
@@ -997,10 +1081,50 @@ export function buildTerrariumWorld(scene) {
       entranceObstacle.rotateY(0.28 + slide * 0.45);
     }
 
-    // Tunnel collapses
+    // Living terrain mutations: discarded leaves, excavated clay mounds, raised levee collars
+    const disc = state.discardedLeaves || 0;
+    discardedLeafMeshes.forEach((dl, idx) => {
+      dl.visible = idx < disc;
+    });
+
+    if (state.excavatedPiles) {
+      ['S_MOUND_LIP', 'S_EAST_LIP', 'S_WEST_LIP'].forEach((id) => {
+        const count = state.excavatedPiles[id] || 0;
+        const list = moundDeposits[id];
+        if (list) list.forEach((clod, idx) => { clod.visible = idx < count; });
+        const collar = entranceCollars[id];
+        if (collar) {
+          const boost = Math.min(0.42, count * 0.035);
+          collar.scale.set(1 + boost * 0.35, 1 + boost * 0.35, 1 + boost * 1.8);
+        }
+      });
+    }
+
+    // Interior chamber debris clods resting on floor until cleared
+    if (state.chamberDebris) {
+      chamberDebrisMap.forEach((clods, chId) => {
+        const sev = state.chamberDebris[chId] || 0;
+        clods.forEach((cMesh, idx) => {
+          cMesh.visible = sev > 0.05 && idx / clods.length < sev;
+        });
+      });
+    }
+
+    // Worn packed-earth surface footpaths brightening with ant traffic
+    if (state.pathWear) {
+      surfacePathMats.forEach(({ mat }, edgeId) => {
+        const wear = state.pathWear[edgeId] || 0;
+        mat.color.copy(cBaseTrail).lerp(cWornTrail, wear);
+      });
+    }
+
+    // Repaired tunnel floor patches & active collapses
     for (const edge of EDGES) {
       if (edge.collapsible) {
-        ensureRubbleVisual(edge.id, state.collapses[edge.id] || 0);
+        const sev = state.collapses[edge.id] || 0;
+        ensureRubbleVisual(edge.id, sev);
+        const rp = repairedPatches.get(edge.id);
+        if (rp) rp.visible = sev <= 0.05 && Boolean(state.repairedEdges && state.repairedEdges[edge.id]);
       }
     }
   }

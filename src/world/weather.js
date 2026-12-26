@@ -1,7 +1,7 @@
 // Autonomous day-night cycle, Brazilian weather phases, ecology regeneration,
 // and emergent everyday crises (tunnel collapses, seepage floods, wind leaf blockages, food mold).
 
-import { EDGES, formatEdgeLabel } from './constants.js';
+import { EDGES, NODES, formatEdgeLabel, formatNodeLabel } from './constants.js';
 
 export const WEATHER_LABELS = {
   sun: 'Sol aberto',
@@ -42,9 +42,70 @@ export class WorldState {
     this.alertCooldown = 14;
     this.foodRespawnTimer = 65;
 
+    // Living mutable terrain state (modified logically by ants and weather!)
+    this.chamberDebris = {};   // chamberId -> 0..1 loose fallen dirt clods inside chamber
+    this.excavatedPiles = { S_MOUND_LIP: 0, S_EAST_LIP: 0, S_WEST_LIP: 0 }; // real clay clods dumped outside
+    this.discardedLeaves = 0;  // dried leaves pushed aside outside Olheiro (0..5)
+    this.pathWear = {};        // edgeId -> 0..1 packed footpath wear from ant traffic
+    this.repairedEdges = {};   // edgeId -> day repaired (ants remember cleared tunnels)
+    this.totalCleared = 0;     // total debris/clay loads removed by ants
+
     this.onTriggerPredator = null;
     this.onTriggerLostAnt = null;
     this.dawnLoggedDay = 1;
+  }
+
+  depositClay(exitId = 'S_MOUND_LIP') {
+    const key = this.excavatedPiles[exitId] !== undefined ? exitId : 'S_MOUND_LIP';
+    this.excavatedPiles[key] = Math.min(32, this.excavatedPiles[key] + 1);
+    this.totalCleared += 1;
+  }
+
+  addChamberDebris(chId, amount = 0.68) {
+    if (!chId) return;
+    this.chamberDebris[chId] = Math.min(1, (this.chamberDebris[chId] || 0) + amount);
+  }
+
+  clearChamberDebris(chId, amount = 0.42) {
+    const curr = this.chamberDebris[chId] || 0;
+    const next = Math.max(0, curr - amount);
+    if (next <= 0.05) {
+      delete this.chamberDebris[chId];
+      return true;
+    }
+    this.chamberDebris[chId] = next;
+    return false;
+  }
+
+  getDirtyChambers() {
+    return Object.entries(this.chamberDebris).filter(([, sev]) => sev > 0.08);
+  }
+
+  wearPath(edgeId, amount = 0.04) {
+    if (!edgeId) return;
+    this.pathWear[edgeId] = Math.min(1, (this.pathWear[edgeId] || 0) + amount);
+  }
+
+  getTotalExcavated() {
+    return (this.excavatedPiles.S_MOUND_LIP || 0)
+      + (this.excavatedPiles.S_EAST_LIP || 0)
+      + (this.excavatedPiles.S_WEST_LIP || 0);
+  }
+
+  getLeveeProtection() {
+    return Math.min(0.48, this.getTotalExcavated() * 0.035);
+  }
+
+  getTerrainSummary() {
+    const parts = [];
+    const ex = this.getTotalExcavated();
+    if (ex > 0) parts.push(`Monte +${ex}`);
+    const dirty = this.getDirtyChambers().length;
+    if (dirty > 0) parts.push(dirty === 1 ? '1 câmara c/ entulho' : `${dirty} câmaras c/ entulho`);
+    if (this.discardedLeaves > 0) parts.push(this.discardedLeaves === 1 ? '1 folha afastada' : `${this.discardedLeaves} folhas afastadas`);
+    const worn = Object.values(this.pathWear).filter((v) => v > 0.35).length;
+    if (worn > 0) parts.push(worn === 1 ? '1 trilha batida' : `${worn} trilhas batidas`);
+    return parts.length ? parts.join(' · ') : 'Solo intacto';
   }
 
   getWeatherLabel() {
@@ -67,6 +128,10 @@ export class WorldState {
     if (this.entranceBlock > 0.18) list.push({ type: 'block', text: 'Folha bloqueando o olheiro' });
     const colCount = Object.values(this.collapses).filter((v) => v > 0.12).length;
     if (colCount > 0) list.push({ type: 'collapse', text: colCount === 1 ? '1 túnel desabado' : `${colCount} túneis desabados` });
+    const dirty = this.getDirtyChambers();
+    if (dirty.length > 0) {
+      list.push({ type: 'debris', text: dirty.length === 1 ? `Barro em ${formatNodeLabel(dirty[0][0])}` : `${dirty.length} câmaras p/ limpar` });
+    }
     if (this.floodLevel > 0.45) list.push({ type: 'flood', text: 'Infiltração na drenagem' });
     if (this.moldLevel > 0.42) list.push({ type: 'mold', text: 'Bolor crescendo na fruta' });
     return list;
@@ -81,12 +146,25 @@ export class WorldState {
   }
 
   triggerCollapse(edgeId = null) {
-    const candidates = EDGES.filter((e) => e.collapsible && !(this.collapses[e.id] > 0.25));
-    if (!candidates.length) return null;
-    const edge = edgeId ? candidates.find((e) => e.id === edgeId) : candidates[Math.floor(Math.random() * candidates.length)];
+    const base = EDGES.filter((e) => e.collapsible && !(this.collapses[e.id] > 0.25));
+    if (!base.length) return null;
+    const unrepaired = base.filter((e) => this.repairedEdges[e.id] !== this.day);
+    const pool = unrepaired.length > 0 && !edgeId ? unrepaired : base;
+    const edge = edgeId ? base.find((e) => e.id === edgeId) : pool[Math.floor(Math.random() * pool.length)];
     if (!edge) return null;
     this.collapses[edge.id] = 0.92;
-    this.logEvent(`Desabamento no túnel ${formatEdgeLabel(edge)}.`, 'collapse', { edgeId: edge.id });
+    delete this.repairedEdges[edge.id];
+
+    // Physical mass consequence: loose landslide dirt spills into adjacent chamber floor(s)!
+    const spilled = [];
+    for (const nid of [edge.a, edge.b]) {
+      if (NODES[nid]?.kind === 'chamber') {
+        this.addChamberDebris(nid, 0.72);
+        spilled.push(formatNodeLabel(nid));
+      }
+    }
+    const spillMsg = spilled.length ? `; barro caiu em ${spilled.join(' e ')}` : '';
+    this.logEvent(`Desabamento no túnel ${formatEdgeLabel(edge)}${spillMsg}.`, 'collapse', { edgeId: edge.id });
     return edge;
   }
 
@@ -166,12 +244,20 @@ export class WorldState {
       this.weather === 'heat' ? 34 : this.weather === 'rain' ? 20 : this.hour > 20 || this.hour < 6 ? 18 : 26;
     this.temperature += (targetTemp - this.temperature) * Math.min(1, dt * 0.2);
 
-    // Puddle & Sump seepage physics
+    // Puddle & Sump seepage physics (mitigated by ant-built excavated mound collars!)
     if (this.rainIntensity > 0.2) {
+      const levee = this.getLeveeProtection();
       this.puddleLevel = Math.min(1, this.puddleLevel + dt * 0.045 * this.rainIntensity);
-      this.floodLevel = Math.min(0.95, this.floodLevel + dt * 0.022 * this.rainIntensity);
+      this.floodLevel = Math.min(0.95, this.floodLevel + dt * 0.022 * this.rainIntensity * (1 - levee));
       if (this.floodLevel > 0.68 && Math.random() < dt * 0.045) {
         this.triggerCollapse();
+      }
+      if (this.floodLevel > 0.62 && Math.random() < dt * 0.05) {
+        this.addChamberDebris('C5', 0.22);
+      }
+      // Rain softly erodes/darkens surface footpath wear
+      for (const k of Object.keys(this.pathWear)) {
+        this.pathWear[k] = Math.max(0, this.pathWear[k] - dt * 0.008 * this.rainIntensity);
       }
     } else {
       const evap = this.weather === 'heat' ? 0.016 : 0.008;
@@ -202,7 +288,7 @@ export class WorldState {
     if (this.alertCooldown <= 0) {
       const candidates = [];
       if (this.wind > 0.35 && this.entranceBlock < 0.1) candidates.push('leaf');
-      if ((this.floodLevel > 0.28 || this.rainIntensity > 0.25 || Math.random() < 0.45) && Object.keys(this.collapses).length < 2) {
+      if ((this.floodLevel > 0.35 || this.rainIntensity > 0.25 || Math.random() < 0.16) && Object.keys(this.collapses).length < 2) {
         candidates.push('collapse');
       }
       if (this.hour >= 7 && this.hour <= 20 && this.onTriggerPredator) candidates.push('predator');
@@ -217,7 +303,7 @@ export class WorldState {
         else if (pick === 'lost') this.onTriggerLostAnt();
         else if (pick === 'food') this.dropFreshFood();
       }
-      this.alertCooldown = 34 + Math.random() * 24;
+      this.alertCooldown = 48 + Math.random() * 28;
     }
   }
 }

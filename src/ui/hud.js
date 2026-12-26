@@ -27,6 +27,7 @@ const CARRY_LABELS = {
   seed: 'semente',
   honeydew: 'melado',
   clay: 'barro',
+  debris: 'entulho',
   waste: 'resíduo',
   egg: 'ovo',
   water: 'água'
@@ -661,31 +662,22 @@ export function createHUD(root, callbacks) {
     }
 
     const activeSet = new Set();
-    const placedB = [];
     const maxB = isMob ? 2 : selectedId ? 3 : 4;
     const candidates = ants.filter((a) => a.id === selectedId || a.task === 'DEFEND' || a.isLost || (ants.length <= 8 && a.whisperTimer > 0) || a.socialCooldown > 18);
     candidates.sort((a, b) => (a.id === selectedId ? -1 : b.id === selectedId ? 1 : b.whisperTimer - a.whisperTimer));
 
+    let shown = 0;
     for (const ant of candidates) {
-      if (placedB.length >= maxB) break;
-      const res = projectFn(ant.pos.x, ant.pos.y + 0.78 * ant.identity.skin.scale, ant.pos.z, camera, width, height);
-      if (!res.visible) continue;
-
-      let wx = Math.max(76, Math.min(rightBlocked ? rightEdge - 72 : width - 76, res.x));
-      let wy = Math.max(topSafe + 24, Math.min(height - botSafe, res.y));
-
-      for (let k = 0; k < 4; k++) {
-        const hitB = placedB.some((pw) => Math.abs(pw.x - wx) < 132 && Math.abs(pw.y - wy) < 34);
-        const hitL = placed.some((pl) => Math.abs(pl.x - wx) < 104 && Math.abs(pl.y - wy) < 28);
-        if (!hitB && !hitL && !inHudZone(wx, wy)) break;
-        wy -= 34;
-      }
-      if (wy < topSafe + 16) continue;
+      if (shown >= maxB) break;
+      // Anchor bubble strictly right onto the ant's body — never pushed away by terrain, labels, or clamps!
+      const res = projectFn(ant.pos.x, ant.pos.y + 0.34 * ant.identity.skin.scale, ant.pos.z, camera, width, height);
+      if (!res.visible || res.x < 10 || res.x > width - 10 || res.y < 14 || res.y > height - 12) continue;
+      if (rightBlocked && res.x > rightEdge + 12 && res.y > 100) continue;
 
       const bub = ant.getBubble();
       const html = `<span class="w-dot" style="background:${ant.identity.skin.markerColor}"></span>${bub.text}`;
       activeSet.add(ant.id);
-      placedB.push({ x: wx, y: wy });
+      shown += 1;
 
       let node = bubbleNodes.get(ant.id);
       if (!node) {
@@ -705,7 +697,7 @@ export function createHUD(root, callbacks) {
         node.lastHtml = html;
       }
       node.el.classList.remove('is-hidden');
-      node.el.style.transform = `translate3d(${Math.round(wx)}px, ${Math.round(wy)}px, 0) translate(-50%, -100%)`;
+      node.el.style.transform = `translate3d(${Math.round(res.x)}px, ${Math.round(res.y - 6)}px, 0) translate(-50%, -100%)`;
     }
 
     bubbleNodes.forEach((n, id) => {

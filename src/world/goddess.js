@@ -33,6 +33,8 @@ export class GoddessSystem {
     if (worldState.entranceBlock > 0.2) activeProblems.push('folha no olheiro');
     if (worldState.floodLevel > 0.45) activeProblems.push(`infiltração ${Math.round(worldState.floodLevel * 100)}%`);
     if (worldState.moldLevel > 0.4) activeProblems.push('bolor na manga');
+    const dirty = worldState.getDirtyChambers ? worldState.getDirtyChambers() : [];
+    if (dirty.length) activeProblems.push(dirty.length === 1 ? '1 câmara c/ barro' : `${dirty.length} câmaras c/ barro`);
 
     const lost = ants.filter((a) => a.isLost);
     if (lost.length) activeProblems.push(`${lost.map((a) => a.name).join(', ')} sem trilha`);
@@ -51,6 +53,7 @@ export class GoddessSystem {
     const totalEntries = archive
       ? archive.getAllFiles().reduce((s, f) => s + f.entries.length, 0)
       : 0;
+    const terrainNote = worldState.getTerrainSummary ? ` · ${worldState.getTerrainSummary()}` : '';
 
     return {
       totalActive: summary.total,
@@ -59,7 +62,7 @@ export class GoddessSystem {
       problemsText: activeProblems.length
         ? `Alertas: ${activeProblems.join(' · ')}.`
         : 'Galerias calmas.',
-      weatherNote: `D${worldState.day} ${worldState.getFormattedClock()} · ${Math.round(worldState.temperature)}°C · Despensa ${Math.round(worldState.foodStore)} · Fungo ${Math.round(worldState.fungusHealth)}%`,
+      weatherNote: `D${worldState.day} ${worldState.getFormattedClock()} · ${Math.round(worldState.temperature)}°C · Despensa ${Math.round(worldState.foodStore)} · Fungo ${Math.round(worldState.fungusHealth)}%${terrainNote}`,
       recommendation,
       moodSnapshot,
       recentWhisper: chronicle[0] ? chronicle[0].text : ''
@@ -71,8 +74,9 @@ export class GoddessSystem {
     if (predator.active && predator.phase !== 'retreat') {
       return { caste: 'soldada', chamber: 'C0', reason: 'Soldada na guarita contra o invasor.' };
     }
-    if (Object.keys(worldState.collapses).length > 0 || worldState.entranceBlock > 0.25) {
-      return { caste: 'escavadora', chamber: 'C0', reason: 'Escavadora na guarita para liberar passagem.' };
+    const hasDebris = worldState.getDirtyChambers && worldState.getDirtyChambers().length > 0;
+    if (Object.keys(worldState.collapses).length > 0 || worldState.entranceBlock > 0.25 || hasDebris) {
+      return { caste: 'escavadora', chamber: 'C0', reason: 'Escavadora na guarita para liberar e limpar o terreno.' };
     }
     if (worldState.floodLevel > 0.5) {
       return { caste: 'baba', chamber: 'C3', reason: 'Babá no berçário para proteger ovos.' };

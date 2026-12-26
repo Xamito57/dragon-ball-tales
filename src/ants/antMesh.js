@@ -202,6 +202,7 @@ export function createAntMesh(identity) {
     seed: 0xd1b379,
     honeydew: 0xffd97d,
     clay: 0xa44b30,
+    debris: 0x7a341e,
     waste: 0x4b4232,
     fungus: 0xe6dcc2,
     egg: 0xfbf4e4,

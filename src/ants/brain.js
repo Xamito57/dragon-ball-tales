@@ -11,6 +11,7 @@ import {
   EDGE_MAP,
   evalTunnelFloorPose,
   formatEdgeLabel,
+  formatNodeLabel,
   getChamberFloorY,
   getExactCavityZ,
   getSurfaceY
@@ -25,6 +26,7 @@ export const TASK_LABELS = {
   NURSE_BROOD: 'Aquecendo os ovos',
   EVACUATE_BROOD: 'Evacuando ovos da umidade',
   EXCAVATE: 'Desobstruindo túnel desabado',
+  CLEAR_DEBRIS: 'Limpando barro caído no piso',
   CLEAR_BLOCK: 'Puxando folha do olheiro',
   CLEAN_WASTE: 'Removendo resíduo para o lixão',
   DEFEND: 'Confrontando invasor',
@@ -229,6 +231,7 @@ export class AntAgent {
     if (this.getHungerPct() > 70 && this.task !== 'CARRY_FOOD') return { text: 'Muita fome', kind: 'thought' };
     if (this.fatigue > 78 && this.task !== 'REST') return { text: 'Exausta...', kind: 'thought' };
     if (this.task === 'EXCAVATE') return { text: this.carrying === 'clay' ? 'Barro fora' : 'Barro solto', kind: 'thought' };
+    if (this.task === 'CLEAR_DEBRIS') return { text: this.carrying === 'debris' ? 'Entulho fora' : 'Limpar piso', kind: 'thought' };
     if (this.task === 'CLEAR_BLOCK') return { text: 'Puxa folha', kind: 'thought' };
     if (this.task === 'CLEAN_WASTE') return { text: 'Pro lixão', kind: 'thought' };
     if (this.task === 'CARRY_FOOD') return { text: 'Pesado...', kind: 'thought' };
@@ -304,8 +307,21 @@ export class AntAgent {
     if (worldState.entranceBlock > 0.2) {
       return 'A corrente de ar do olheiro parou — tem algo tapando a entrada.';
     }
+    const dirty = worldState.getDirtyChambers ? worldState.getDirtyChambers() : [];
+    if (dirty.length > 0) {
+      return `Nota barro solto caído em ${formatNodeLabel(dirty[0][0])} — precisa limpar o piso.`;
+    }
     if (worldState.weather === 'heat') {
       return 'Nota o solo quente e ressecado; a horta precisa de umidade.';
+    }
+    if (worldState.getTotalExcavated && worldState.getTotalExcavated() >= 3) {
+      return `Percebe o monte mais alto lá fora com os ${worldState.getTotalExcavated()} torrões que tiramos.`;
+    }
+    if (worldState.repairedEdges && Object.keys(worldState.repairedEdges).length > 0 && Math.random() < 0.35) {
+      return 'Sente o piso recém-limpo onde reabrimos a passagem.';
+    }
+    if (worldState.discardedLeaves > 0 && this.pos.y > -0.2) {
+      return 'Vê a folha seca empurrada pro lado do olheiro.';
     }
     if (worldState.hour > 19 || worldState.hour < 5) {
       return isSmallColony
@@ -487,6 +503,14 @@ export class AntAgent {
       this.thought = 'Cada grão que sai abre espaço pra vivermos melhor.';
       return;
     }
+    if (this.carrying === 'debris') {
+      this.task = 'CLEAR_DEBRIS';
+      const dump = worldState.entranceBlock > 0.2 ? 'S_EAST_LIP' : 'S_MOUND_LIP';
+      this.setRoute(dump, worldState, pheromones);
+      this.decision = 'Levando o entulho do piso para reforçar o monte lá fora.';
+      this.thought = 'Limpando lá dentro e levantando proteção lá fora.';
+      return;
+    }
     if (this.carrying === 'waste') {
       this.task = 'CLEAN_WASTE';
       this.setRoute('S_MIDDEN', worldState, pheromones);
@@ -520,13 +544,43 @@ export class AntAgent {
       }
     }
 
-    // Crisis 4: Blocked entrance leaf
+    // Crisis 3b: Heavy cave-in debris inside chambers takes priority; light silt waits behind the blocked Olheiro
+    const dirtyChambers = worldState.getDirtyChambers
+      ? [...worldState.getDirtyChambers()].sort((a, b) => b[1] - a[1])
+      : [];
+    const canSweep = !this.carrying && (isSmallColony || this.caste === 'faxineira' || this.caste === 'escavadora' || Math.random() < 0.4);
+    if (dirtyChambers.length > 0 && dirtyChambers[0][1] > 0.55 && canSweep) {
+      const [chId] = dirtyChambers[0];
+      this.task = 'CLEAR_DEBRIS';
+      this.setRoute(chId, worldState, pheromones);
+      this.decision = `Vou até ${formatNodeLabel(chId)} tirar o barro que caiu lá dentro.`;
+      this.thought = 'Esse entulho não pode ficar no chão. Vou levar pra fora.';
+      this.whisperTimer = 5.5;
+      this.taskTimer = 6;
+      recordMind();
+      return;
+    }
+
+    // Crisis 4: Blocked entrance leaf (preempts light silt so airflow & main exit stay open)
     if (worldState.entranceBlock > 0.18 && !this.carrying && (isSmallColony || this.caste === 'escavadora' || p.diligencia > 0.5)) {
       this.task = 'CLEAR_BLOCK';
       this.setRoute('S_MOUND_LIP', worldState, pheromones);
       this.decision = 'Vou subir e arrastar aquela folha seca da entrada.';
       this.thought = 'O ar abafou aqui dentro. Quero ver a luz lá fora de novo.';
       this.whisperTimer = 6;
+      this.taskTimer = 6;
+      recordMind();
+      return;
+    }
+
+    // Crisis 4b: Light residual silt inside chambers once entrances are clear
+    if (dirtyChambers.length > 0 && canSweep) {
+      const [chId] = dirtyChambers[0];
+      this.task = 'CLEAR_DEBRIS';
+      this.setRoute(chId, worldState, pheromones);
+      this.decision = `Vou até ${formatNodeLabel(chId)} varrer o resto de barro do piso.`;
+      this.thought = 'Falta pouco pra deixar essa câmara limpa de novo.';
+      this.whisperTimer = 5.0;
       this.taskTimer = 6;
       recordMind();
       return;
@@ -909,11 +963,13 @@ export class AntAgent {
           if (worldState.collapses[this.activeEdge.id] <= 0.08) {
             const label = formatEdgeLabel(this.activeEdge);
             delete worldState.collapses[this.activeEdge.id];
+            if (worldState.repairedEdges) worldState.repairedEdges[this.activeEdge.id] = worldState.day;
             logEvent(`${this.name} reabriu o túnel ${label}.`, 'repair', { antId: this.id });
           }
-          // Turn around cleanly from the exact rubble face back toward origin, then onto S_MOUND_LIP
-          const tailPath = findPath(origin, 'S_MOUND_LIP', worldState, pheromones, this);
-          this.targetNodeId = 'S_MOUND_LIP';
+          // Turn around cleanly from the exact rubble face back toward origin, then onto an open exit lip
+          const dumpLip = worldState.entranceBlock > 0.2 ? 'S_EAST_LIP' : 'S_MOUND_LIP';
+          const tailPath = findPath(origin, dumpLip, worldState, pheromones, this);
+          this.targetNodeId = dumpLip;
           this.path = [blocked, ...tailPath];
           this.edgeFrom = blocked;
           this.edgeTo = origin;
@@ -975,6 +1031,9 @@ export class AntAgent {
       }
 
       if (this.edgeT >= 1) {
+        if (this.activeEdge && worldState.wearPath) {
+          worldState.wearPath(this.activeEdge.id, 0.08);
+        }
         this.retreatingFromEdgeId = null;
         this.currentNodeId = this.edgeTo;
         this.path.shift();
@@ -1088,6 +1147,7 @@ export class AntAgent {
         if (worldState.collapses[this.targetEdgeId] <= 0.08) {
           const label = formatEdgeLabel(EDGE_MAP[this.targetEdgeId]);
           delete worldState.collapses[this.targetEdgeId];
+          if (worldState.repairedEdges) worldState.repairedEdges[this.targetEdgeId] = worldState.day;
           logEvent(`${this.name} reabriu o túnel ${label} sozinha.`, 'repair', { antId: this.id });
         }
         this.setRoute(worldState.entranceBlock > 0.2 ? 'S_EAST_LIP' : 'S_MOUND_LIP', worldState, pheromones);
@@ -1095,10 +1155,42 @@ export class AntAgent {
         return;
       }
       if (this.carrying === 'clay' && (node === 'S_MOUND_LIP' || node === 'S_EAST_LIP' || node === 'S_WEST_LIP')) {
+        if (worldState.depositClay) worldState.depositClay(node);
         this.carrying = null;
+        this.thought = 'Deixei o barro no monte lá fora.';
+        this.whisperTimer = 4.2;
+        if (ctx.archive) ctx.archive.append(this, 'pensamento', this.thought, worldState, node);
         this.taskTimer = 1.4;
         return;
       }
+    }
+
+    if (this.task === 'CLEAR_DEBRIS') {
+      if (!this.carrying && worldState.chamberDebris && (worldState.chamberDebris[node] || 0) > 0.05) {
+        const cleared = worldState.clearChamberDebris ? worldState.clearChamberDebris(node, 0.42) : true;
+        this.carrying = 'debris';
+        this.tasksCompleted += 1;
+        if (cleared) {
+          logEvent(`${this.name} deixou o piso de ${formatNodeLabel(node)} limpo de novo.`, 'repair', { antId: this.id });
+          this.thought = `O chão de ${formatNodeLabel(node)} ficou limpinho. Levando o último torrão.`;
+        } else {
+          this.thought = `Juntei mais barro caído em ${formatNodeLabel(node)}.`;
+        }
+        if (ctx.archive) ctx.archive.append(this, 'pensamento', this.thought, worldState, node);
+        this.setRoute(worldState.entranceBlock > 0.2 ? 'S_EAST_LIP' : 'S_MOUND_LIP', worldState, pheromones);
+        return;
+      }
+      if (this.carrying === 'debris' && (node === 'S_MOUND_LIP' || node === 'S_EAST_LIP' || node === 'S_WEST_LIP')) {
+        if (worldState.depositClay) worldState.depositClay(node);
+        this.carrying = null;
+        this.thought = 'O entulho reforçou a borda lá fora.';
+        this.whisperTimer = 4.2;
+        if (ctx.archive) ctx.archive.append(this, 'pensamento', this.thought, worldState, node);
+        this.taskTimer = 1.4;
+        return;
+      }
+      this.taskTimer = 1.0;
+      return;
     }
 
     if (this.task === 'CLEAR_BLOCK' && node === 'S_MOUND_LIP') {
@@ -1108,7 +1200,11 @@ export class AntAgent {
         this.thought = 'Empurrei a folha pro lado! Já dá pra sentir o vento.';
         if (worldState.entranceBlock <= 0.05) {
           worldState.entranceBlock = 0;
+          worldState.discardedLeaves = Math.min(5, (worldState.discardedLeaves || 0) + 1);
           logEvent(`${this.name} decidiu e conseguiu liberar o olheiro principal.`, 'repair', { antId: this.id });
+          if (ctx.archive) {
+            ctx.archive.append(this, 'decisao', 'Arrastei a folha seca para a encosta do monte e abri o olheiro.', worldState, node);
+          }
         }
       }
       this.taskTimer = 2.0;
