@@ -1,5 +1,5 @@
 // Formigueiro — Corte Vivo em Terra Roxa
-// Main Three.js orchestrator, smooth orbit/follow camera, ant raycasting, and autonomous simulation loop.
+// Lightweight Three.js orchestrator, mobile-tuned touch orbit/follow, raycasting & autonomous loop.
 
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -12,45 +12,73 @@ import { WorldState } from './world/weather.js';
 import { PredatorSystem } from './world/predator.js';
 import { PheromoneField } from './ants/pheromones.js';
 import { ColonyManager } from './ants/colony.js';
+import { AntArchive } from './ants/archive.js';
 import { GoddessSystem } from './world/goddess.js';
 import { createHUD } from './ui/hud.js';
 
 const mount = document.getElementById('canvas-mount');
 const hudRoot = document.getElementById('hud-root');
+const isMobilePortrait = () => window.innerWidth < 768 && window.innerHeight > window.innerWidth;
 
-// --- Renderer ---
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+// --- Renderer (tuned for smooth 60 FPS across desktop and mobile GPUs) ---
+const renderer = new THREE.WebGLRenderer({
+  antialias: window.devicePixelRatio <= 1.5,
+  powerPreference: 'default'
+});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.08;
 mount.appendChild(renderer.domElement);
 
-// --- Scene & Camera (starts on an intimate macro cutaway shot — antialgorithm "one detail very close") ---
+// --- Scene & Camera ---
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(44, window.innerWidth / window.innerHeight, 0.2, 220);
-const startPreset = CAMERA_PRESETS.close;
+const camera = new THREE.PerspectiveCamera(
+  isMobilePortrait() ? 52 : 44,
+  window.innerWidth / window.innerHeight,
+  0.3,
+  200
+);
+
+function getPresetPose(presetId) {
+  const base = CAMERA_PRESETS[presetId] || CAMERA_PRESETS.close;
+  if (!isMobilePortrait()) return base;
+  // Pull back cleanly on portrait phones so the cutaway fits edge-to-edge
+  return {
+    ...base,
+    pos: [base.pos[0], base.pos[1] + 1.0, base.pos[2] * 1.48],
+    target: [base.target[0], base.target[1] + 0.4, base.target[2]]
+  };
+}
+
+const startPreset = getPresetPose('close');
 camera.position.set(...startPreset.pos);
 
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
-controls.dampingFactor = 0.065;
-controls.minDistance = 4.2;
-controls.maxDistance = 56;
+controls.dampingFactor = 0.08;
+controls.minDistance = 4.6;
+controls.maxDistance = 72;
 controls.maxPolarAngle = Math.PI * 0.62;
+controls.touches = {
+  ONE: THREE.TOUCH.ROTATE,
+  TWO: THREE.TOUCH.DOLLY_PAN
+};
 controls.target.set(...startPreset.target);
 controls.update();
 
-// --- Event Chronicle ---
+// --- Event Chronicle & Per-Ant Context File Archive ---
 let worldState = null;
 let hud = null;
+const archive = new AntArchive();
 const chronicle = [];
+
 function logEvent(text, tone = 'info', meta = null) {
   const time = worldState ? worldState.getFormattedClock() : '15:12';
   chronicle.unshift({ text, tone, time, meta });
-  if (chronicle.length > 16) chronicle.pop();
+  if (chronicle.length > 14) chronicle.pop();
   if (hud) hud.renderChronicle(chronicle);
 }
 
@@ -60,15 +88,13 @@ const environment = buildEnvironment(scene, terrarium);
 worldState = new WorldState(logEvent);
 const pheromones = new PheromoneField(scene);
 const predator = new PredatorSystem(scene, logEvent);
-const colony = new ColonyManager(scene, worldState, pheromones, predator, logEvent);
+const colony = new ColonyManager(scene, worldState, pheromones, predator, logEvent, archive);
 const goddess = new GoddessSystem(scene);
 
 worldState.onTriggerPredator = () => predator.spawn();
 worldState.onTriggerLostAnt = () => colony.triggerRandomLostAnt();
 
-// Initial chronicle notes grounded in the live 2-ant conscious world
-logEvent('Apenas 2 formigas despertaram primeiro; outras 38 estão preparadas sob Mirá (40 no total).', 'info');
-logEvent('Nenhuma sabe da Deusa nem espera ordens — clique em Mirá para saber de tudo.', 'food');
+logEvent('2 ativas · 38 prontas sob Mirá (40 no total).', 'info');
 
 // --- Camera Transitions & Follow ---
 let camGoalPos = null;
@@ -77,7 +103,7 @@ let selectedAntId = null;
 let followSelected = false;
 
 function moveToPreset(presetId) {
-  const p = CAMERA_PRESETS[presetId] || CAMERA_PRESETS.overview;
+  const p = getPresetPose(presetId);
   followSelected = false;
   camGoalPos = new THREE.Vector3(...p.pos);
   camGoalTarget = new THREE.Vector3(...p.target);
@@ -121,7 +147,7 @@ hud = createHUD(hudRoot, {
     else if (ev === 'lost') colony.triggerRandomLostAnt();
     hud.renderPulse(worldState, colony.getSummary(), predator);
     hud.renderRoster(colony.ants, colony.preparedPool, selectedAntId);
-    hud.renderGoddessReport(goddess.buildOmniscientReport(colony, worldState, predator, chronicle));
+    hud.renderGoddessReport(goddess.buildOmniscientReport(colony, worldState, predator, chronicle, archive), archive);
   },
   onAwakenAnt: (identityId) => {
     const rec = goddess.chooseContextualRoleAndChamber(worldState, predator, colony.ants);
@@ -130,16 +156,16 @@ hud = createHUD(hudRoot, {
       goddess.emitInsertionBeacon(ant.pos.x, ant.pos.y, ant.pos.z);
       hud.renderPulse(worldState, colony.getSummary(), predator);
       hud.renderRoster(colony.ants, colony.preparedPool, selectedAntId);
-      hud.renderGoddessReport(goddess.buildOmniscientReport(colony, worldState, predator, chronicle));
+      hud.renderGoddessReport(goddess.buildOmniscientReport(colony, worldState, predator, chronicle, archive), archive);
     }
   },
   onAskGoddess: (text) => {
     const reply = goddess.handlePrompt(text, colony, worldState, predator, chronicle, (pos) => {
       goddess.emitInsertionBeacon(pos.x, pos.y, pos.z);
-    });
+    }, archive);
     hud.renderPulse(worldState, colony.getSummary(), predator);
     hud.renderRoster(colony.ants, colony.preparedPool, selectedAntId);
-    hud.renderGoddessReport(goddess.buildOmniscientReport(colony, worldState, predator, chronicle));
+    hud.renderGoddessReport(goddess.buildOmniscientReport(colony, worldState, predator, chronicle, archive), archive);
     return reply;
   },
   onGoddessInsert: (qty, caste, chamber) => {
@@ -157,11 +183,12 @@ hud = createHUD(hudRoot, {
     }
     hud.renderPulse(worldState, colony.getSummary(), predator);
     hud.renderRoster(colony.ants, colony.preparedPool, selectedAntId);
-    hud.renderGoddessReport(goddess.buildOmniscientReport(colony, worldState, predator, chronicle));
-    if (inserted.length === 0) return 'Todas as 40 formigas preparadas já vivem no formigueiro.';
-    const names = inserted.map((a) => `${a.name} (${a.identity.casteLabel})`).join(', ');
-    return `Inseri em silêncio em ${targetChamber}: ${names}. Nenhuma percebeu minha presença — já acordaram integradas ao momento do ninho.`;
+    hud.renderGoddessReport(goddess.buildOmniscientReport(colony, worldState, predator, chronicle, archive), archive);
+    if (inserted.length === 0) return 'Todas as 40 já estão ativas.';
+    return `Inseridas em ${targetChamber}: ${inserted.map((a) => a.name).join(', ')}.`;
   },
+  onExportAntFile: (antId) => archive.exportFile(antId),
+  onExportAllFiles: () => archive.exportAll(),
   onSelectAnt: selectAnt,
   onToggleFollow: () => {
     followSelected = !followSelected;
@@ -169,20 +196,19 @@ hud = createHUD(hudRoot, {
   },
   onRequestRefresh: () => {
     hud.renderRoster(colony.ants, colony.preparedPool, selectedAntId);
-    hud.renderGoddessReport(goddess.buildOmniscientReport(colony, worldState, predator, chronicle));
+    hud.renderGoddessReport(goddess.buildOmniscientReport(colony, worldState, predator, chronicle, archive), archive);
   }
 });
 hud.renderChronicle(chronicle);
 hud.renderPulse(worldState, colony.getSummary(), predator);
-hud.renderGoddessReport(goddess.buildOmniscientReport(colony, worldState, predator, chronicle));
+hud.renderGoddessReport(goddess.buildOmniscientReport(colony, worldState, predator, chronicle, archive), archive);
 
-// Stop preset glide the moment user manually orbits
 controls.addEventListener('start', () => {
   camGoalPos = null;
   camGoalTarget = null;
 });
 
-// --- Mouse Raycasting (hover & click any ant OR click Mirá hovering above!) ---
+// --- Mouse & Touch Raycasting ---
 const raycaster = new THREE.Raycaster();
 const pointer = new THREE.Vector2();
 let pointerDownPos = { x: 0, y: 0 };
@@ -211,10 +237,11 @@ function pickSceneTarget(clientX, clientY) {
 }
 
 renderer.domElement.addEventListener('pointermove', (e) => {
+  if (e.pointerType === 'touch') return; // skip hover tag on touch screens
   const hit = pickSceneTarget(e.clientX, e.clientY);
   if (hit?.type === 'goddess') {
     hoveredAntId = null;
-    hud.updateHoverTag({ name: 'Mirá', isLost: false, identity: { casteLabel: 'Deusa Onisciente' } }, e.clientX, e.clientY);
+    hud.updateHoverTag({ name: 'Mirá', isLost: false, identity: { casteLabel: 'Deusa' } }, e.clientX, e.clientY);
     renderer.domElement.style.cursor = 'pointer';
     return;
   }
@@ -230,14 +257,14 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
 
 renderer.domElement.addEventListener('pointerup', (e) => {
   const moved = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
-  if (moved < 6) {
+  if (moved < 9) {
     const hit = pickSceneTarget(e.clientX, e.clientY);
     if (hit?.type === 'goddess') hud.openGoddess();
     else if (hit?.type === 'ant') selectAnt(hit.id, false);
   }
 });
 
-// Screen projection helper for diegetic world labels
+// Screen projection helper
 const tmpVec = new THREE.Vector3();
 function projectToScreen(x, y, z, cam, w, h) {
   tmpVec.set(x, y, z).project(cam);
@@ -251,15 +278,18 @@ function projectToScreen(x, y, z, cam, w, h) {
 
 // --- Resize Handling ---
 window.addEventListener('resize', () => {
+  camera.fov = isMobilePortrait() ? 52 : 44;
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
 
-// --- Main Loop ---
+// --- Main Loop (smooth, zero wasted DOM churn) ---
 let lastTime = performance.now();
 let simTime = 0;
 let uiAccum = 0;
+let bubbleAccum = 0;
 
 function animate(now) {
   requestAnimationFrame(animate);
@@ -295,7 +325,8 @@ function animate(now) {
       const targetPos = ant.pos.clone();
       targetPos.y += 0.25;
       controls.target.lerp(targetPos, Math.min(1, rawDt * 4.2));
-      const desiredCam = new THREE.Vector3(targetPos.x + 1.2, targetPos.y + 1.5, Math.max(targetPos.z + 6.8, 10.6));
+      const zoomZ = isMobilePortrait() ? 14.5 : 10.6;
+      const desiredCam = new THREE.Vector3(targetPos.x + 1.0, targetPos.y + 1.5, Math.max(targetPos.z + 6.8, zoomZ));
       camera.position.lerp(desiredCam, Math.min(1, rawDt * 2.6));
     }
   }
@@ -303,14 +334,20 @@ function animate(now) {
   controls.update();
   renderer.render(scene, camera);
 
-  hud.updateProjectedLabels(camera, window.innerWidth, window.innerHeight, projectToScreen, colony.ants, selectedAntId);
+  // Update projected bubbles/labels at ~30 Hz (smooth GPU transforms, halved CPU overhead)
+  bubbleAccum += rawDt;
+  if (bubbleAccum >= 0.032) {
+    bubbleAccum = 0;
+    hud.updateProjectedLabels(camera, window.innerWidth, window.innerHeight, projectToScreen, colony.ants, selectedAntId);
+  }
 
+  // Refresh telemetry & inspector ~3x/sec
   uiAccum += rawDt;
-  if (uiAccum >= 0.25) {
+  if (uiAccum >= 0.34) {
     uiAccum = 0;
     hud.renderPulse(worldState, colony.getSummary(), predator);
     hud.renderRoster(colony.ants, colony.preparedPool, selectedAntId);
-    hud.renderGoddessReport(goddess.buildOmniscientReport(colony, worldState, predator, chronicle));
+    hud.renderGoddessReport(goddess.buildOmniscientReport(colony, worldState, predator, chronicle, archive), archive);
     if (selectedAntId) {
       hud.renderInspector(colony.getAntById(selectedAntId), followSelected);
     }

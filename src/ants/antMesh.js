@@ -53,7 +53,6 @@ export function createAntMesh(identity) {
   thorax.rotation.z = Math.PI / 2;
   thorax.position.set(0, 0.14, 0);
   thorax.scale.set(0.95, 1.0, 0.92);
-  thorax.castShadow = true;
   body.add(thorax);
 
   // Biologist paint dot on dorsal thorax (spot individual named ants easily!)
@@ -68,9 +67,9 @@ export function createAntMesh(identity) {
   markerDot.scale.set(1.05, 0.45, 0.88);
   body.add(markerDot);
 
-  // Invisible larger hit sphere for effortless mouse picking / clicking
+  // Invisible larger hit sphere for effortless mobile/mouse tapping
   const hitMesh = new THREE.Mesh(
-    new THREE.SphereGeometry(0.42, 8, 6),
+    new THREE.SphereGeometry(0.55, 6, 5),
     new THREE.MeshBasicMaterial({ visible: false })
   );
   hitMesh.position.set(0, 0.18, 0);
@@ -87,7 +86,6 @@ export function createAntMesh(identity) {
   const gaster = new THREE.Mesh(gasterGeo, gasterMat);
   gaster.position.set(-0.31, 0.16, 0);
   gaster.scale.set(1.22 * skin.abdomenScale, 0.88 * skin.abdomenScale, 0.88 * skin.abdomenScale);
-  gaster.castShadow = true;
   body.add(gaster);
 
   // Head pivot
@@ -98,7 +96,6 @@ export function createAntMesh(identity) {
 
   const head = new THREE.Mesh(headGeo, chitinMat);
   head.scale.set(1.12, 0.88, 0.94);
-  head.castShadow = true;
   headPivot.add(head);
 
   // Compound eyes

@@ -69,69 +69,66 @@ export function buildEnvironment(scene, terrarium) {
   const sunLight = new THREE.DirectionalLight(0xffdca6, 2.35);
   sunLight.position.set(18, 22, 16);
   sunLight.castShadow = true;
-  sunLight.shadow.mapSize.width = 2048;
-  sunLight.shadow.mapSize.height = 2048;
-  sunLight.shadow.camera.left = -22;
-  sunLight.shadow.camera.right = 22;
-  sunLight.shadow.camera.top = 18;
-  sunLight.shadow.camera.bottom = -18;
+  sunLight.shadow.mapSize.width = 1024;
+  sunLight.shadow.mapSize.height = 1024;
+  sunLight.shadow.camera.left = -20;
+  sunLight.shadow.camera.right = 20;
+  sunLight.shadow.camera.top = 16;
+  sunLight.shadow.camera.bottom = -16;
   sunLight.shadow.camera.near = 2;
-  sunLight.shadow.camera.far = 65;
-  sunLight.shadow.bias = -0.0008;
+  sunLight.shadow.camera.far = 55;
+  sunLight.shadow.bias = -0.001;
   scene.add(sunLight);
 
   // Soft oblique rim light on cutaway clay & ant chitin silhouettes
-  const rimLight = new THREE.DirectionalLight(0xd9e8f2, 0.62);
+  const rimLight = new THREE.DirectionalLight(0xd9e8f2, 0.55);
   rimLight.position.set(-18, 10, 20);
   scene.add(rimLight);
 
   // Subtle ambient floor bounce so underside of cutaway isn't crushed black
-  const ambientFill = new THREE.AmbientLight(0x8c6d56, 0.34);
+  const ambientFill = new THREE.AmbientLight(0x9a7a60, 0.42);
   scene.add(ambientFill);
 
-  // --- 3. Swaying Grass Tufts, Dry Fallen Leaves & Tiny Mushrooms ---
-  const grassGroup = new THREE.Group();
-  const bladeMat = new THREE.MeshStandardMaterial({
-    color: 0x5c7f3b,
-    roughness: 0.78,
-    side: THREE.DoubleSide
-  });
-  const dryBladeMat = new THREE.MeshStandardMaterial({
-    color: 0xa08145,
-    roughness: 0.84,
-    side: THREE.DoubleSide
-  });
-
-  const blades = [];
-  const bladeGeo = new THREE.ConeGeometry(0.065, 1.35, 3);
+  // --- 3. Swaying Grass Tufts (batched into 2 InstancedMeshes for 80x fewer draw calls!) ---
+  const bladeMat = new THREE.MeshLambertMaterial({ color: 0x5c7f3b, side: THREE.DoubleSide });
+  const dryBladeMat = new THREE.MeshLambertMaterial({ color: 0xa08145, side: THREE.DoubleSide });
+  const bladeGeo = new THREE.ConeGeometry(0.072, 1.35, 3);
   bladeGeo.translate(0, 0.675, 0);
 
-  for (let i = 0; i < 160; i++) {
+  const greenMatrices = [];
+  const dryMatrices = [];
+  const tmpDummy = new THREE.Object3D();
+  for (let i = 0; i < 120; i++) {
     const x = WORLD.minX + 0.5 + rand() * (WORLD.maxX - WORLD.minX - 1.0);
     const z = WORLD.minZ + 0.4 + rand() * (WORLD.frontZ - WORLD.minZ - 1.4);
-    // Keep main foraging trail, mound top, and dew pool relatively open
     if (Math.hypot(x + 6.2, z - 2.8) < 2.2) continue;
     if (Math.hypot(x - 0.9, z + 2.2) < 1.9) continue;
     if (Math.hypot(x - 8.6, z - 0.9) < 1.6) continue;
-    // Concentrate lush blades toward back ridge & flanks
     if (z > 1.2 && rand() < 0.68) continue;
 
     const y = getSurfaceY(x, z);
-    const b = new THREE.Mesh(bladeGeo, rand() < 0.28 ? dryBladeMat : bladeMat);
-    const h = 0.55 + rand() * 1.15;
-    b.position.set(x, y - 0.04, z);
-    b.scale.set(0.8 + rand() * 0.6, h, 0.4);
-    const baseRotX = (rand() - 0.5) * 0.38;
-    const baseRotZ = (rand() - 0.5) * 0.44;
-    b.rotation.set(baseRotX, rand() * Math.PI * 2, baseRotZ);
-    grassGroup.add(b);
-    blades.push({ mesh: b, baseRotX, baseRotZ, phase: rand() * Math.PI * 2 });
+    tmpDummy.position.set(x, y - 0.04, z);
+    tmpDummy.scale.set(0.8 + rand() * 0.6, 0.55 + rand() * 1.15, 0.45);
+    tmpDummy.rotation.set((rand() - 0.5) * 0.36, rand() * Math.PI * 2, (rand() - 0.5) * 0.42);
+    tmpDummy.updateMatrix();
+    if (rand() < 0.28) dryMatrices.push(tmpDummy.matrix.clone());
+    else greenMatrices.push(tmpDummy.matrix.clone());
   }
+
+  const grassGroup = new THREE.Group();
+  const buildInstGrass = (mats, mat) => {
+    if (!mats.length) return;
+    const inst = new THREE.InstancedMesh(bladeGeo, mat, mats.length);
+    mats.forEach((m, i) => inst.setMatrixAt(i, m));
+    grassGroup.add(inst);
+  };
+  buildInstGrass(greenMatrices, bladeMat);
+  buildInstGrass(dryMatrices, dryBladeMat);
   scene.add(grassGroup);
 
   // Tiny wild mushrooms near stump & damp rocks
-  const capMat = new THREE.MeshStandardMaterial({ color: 0xc97b4c, roughness: 0.7 });
-  const stalkMat = new THREE.MeshStandardMaterial({ color: 0xe6dac4, roughness: 0.8 });
+  const capMat = new THREE.MeshLambertMaterial({ color: 0xc97b4c });
+  const stalkMat = new THREE.MeshLambertMaterial({ color: 0xe6dac4 });
   [
     [-10.4, -0.6, 0.22],
     [-10.0, -0.9, 0.16],
@@ -140,29 +137,31 @@ export function buildEnvironment(scene, terrarium) {
   ].forEach(([mx, mz, sc]) => {
     const g = new THREE.Group();
     const y = getSurfaceY(mx, mz);
-    const st = new THREE.Mesh(new THREE.CylinderGeometry(sc * 0.24, sc * 0.34, sc * 1.6, 7), stalkMat);
+    const st = new THREE.Mesh(new THREE.CylinderGeometry(sc * 0.24, sc * 0.34, sc * 1.6, 6), stalkMat);
     st.position.y = sc * 0.8;
-    const cap = new THREE.Mesh(new THREE.SphereGeometry(sc, 10, 7, 0, Math.PI * 2, 0, Math.PI * 0.56), capMat);
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(sc, 8, 5, 0, Math.PI * 2, 0, Math.PI * 0.56), capMat);
     cap.position.y = sc * 1.5;
     g.add(st, cap);
     g.position.set(mx, y - 0.02, mz);
     scene.add(g);
   });
 
-  // Scattered fallen ipê/dry twigs on surface
-  const twigMat = new THREE.MeshStandardMaterial({ color: 0x5d3f2b, roughness: 0.92 });
-  for (let i = 0; i < 18; i++) {
+  // Scattered fallen dry twigs (1 instanced draw call)
+  const twigMat = new THREE.MeshLambertMaterial({ color: 0x5d3f2b });
+  const twigInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.03, 0.045, 1.15, 5), twigMat, 14);
+  for (let i = 0; i < 14; i++) {
     const x = WORLD.minX + 1.5 + rand() * (WORLD.maxX - WORLD.minX - 3);
     const z = WORLD.minZ + 1.0 + rand() * (WORLD.frontZ - WORLD.minZ - 2.2);
-    const tw = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.045, 0.9 + rand() * 1.4, 5), twigMat);
-    tw.position.set(x, getSurfaceY(x, z) + 0.04, z);
-    tw.rotation.set(Math.PI * 0.5 + (rand() - 0.5) * 0.2, rand() * Math.PI, (rand() - 0.5) * 0.2);
-    tw.castShadow = true;
-    scene.add(tw);
+    tmpDummy.position.set(x, getSurfaceY(x, z) + 0.04, z);
+    tmpDummy.scale.set(1, 0.7 + rand() * 0.8, 1);
+    tmpDummy.rotation.set(Math.PI * 0.5 + (rand() - 0.5) * 0.2, rand() * Math.PI, (rand() - 0.5) * 0.2);
+    tmpDummy.updateMatrix();
+    twigInst.setMatrixAt(i, tmpDummy.matrix);
   }
+  scene.add(twigInst);
 
-  // --- 4. Floating Golden Dust Motes / Pollen ---
-  const moteCount = 90;
+  // --- 4. Floating Golden Dust Motes / Pollen (lighter count) ---
+  const moteCount = 42;
   const moteGeo = new THREE.BufferGeometry();
   const motePos = new Float32Array(moteCount * 3);
   for (let i = 0; i < moteCount; i++) {
@@ -173,23 +172,23 @@ export function buildEnvironment(scene, terrarium) {
   moteGeo.setAttribute('position', new THREE.BufferAttribute(motePos, 3));
   const moteMat = new THREE.PointsMaterial({
     color: 0xf7e1b5,
-    size: 0.09,
+    size: 0.1,
     transparent: true,
-    opacity: 0.45,
+    opacity: 0.42,
     depthWrite: false
   });
   const dustMotes = new THREE.Points(moteGeo, moteMat);
   scene.add(dustMotes);
 
-  // --- 5. Slanted 3D Rain Streaks (activated autonomously during storms) ---
-  const rainCount = 420;
+  // --- 5. Slanted 3D Rain Streaks (lighter count) ---
+  const rainCount = 200;
   const rainPos = new Float32Array(rainCount * 6);
   const rainVel = [];
   for (let i = 0; i < rainCount; i++) {
     const x = (rand() - 0.5) * 36;
     const y = rand() * 18;
     const z = -9 + rand() * 18;
-    const len = 0.8 + rand() * 0.65;
+    const len = 0.85 + rand() * 0.65;
     rainVel.push({ x, y, z, speed: 15 + rand() * 9, len });
   }
   const rainGeo = new THREE.BufferGeometry();
@@ -210,7 +209,6 @@ export function buildEnvironment(scene, terrarium) {
     skyUniforms.uInfrared.value = mode === 'infrared' ? 1.0 : 0.0;
     terrarium.glassPane.visible = mode !== 'infrared';
     if (mode === 'infrared') {
-      // Honor antialgorithm rolled seed: false-color infrared scientific lens!
       terrarium.cutawayMat.color.setHex(0x6d336a);
       terrarium.surfaceMat.color.setHex(0x883b5c);
       bladeMat.color.setHex(0xf2a7c3);
@@ -246,9 +244,8 @@ export function buildEnvironment(scene, terrarium) {
   const tmpHor = new THREE.Color();
 
   function update(dt, time, weatherState) {
-    // Day hour 0..24
     const h = weatherState.hour;
-    const sunAngle = ((h - 6) / 12) * Math.PI; // 6h rise, 12h zenith, 18h set
+    const sunAngle = ((h - 6) / 12) * Math.PI;
     const daylight = Math.max(0, Math.sin(sunAngle));
     const rain = weatherState.rainIntensity;
 
@@ -274,7 +271,6 @@ export function buildEnvironment(scene, terrarium) {
       tmpHor.copy(cNightHor);
     }
 
-    // Overcast rain dampening
     tmpTop.lerp(cStormTop, rain * 0.72);
     tmpHor.lerp(cStormHor, rain * 0.76);
     skyUniforms.uTopColor.value.copy(tmpTop);
@@ -284,25 +280,18 @@ export function buildEnvironment(scene, terrarium) {
       scene.fog.color.copy(tmpHor).lerp(new THREE.Color(0x1e1612), 0.55);
     }
 
-    // Light intensity balanced so cutaway chambers stay crisp even at night
-    sunLight.intensity = (0.35 + daylight * 2.15) * (1 - rain * 0.5);
+    sunLight.intensity = (0.38 + daylight * 2.1) * (1 - rain * 0.45);
     sunLight.color.setHex(h > 16 || h < 8 ? 0xffba7a : 0xffebd0);
-    hemiLight.intensity = (0.52 + daylight * 0.45) * (1 - rain * 0.25);
+    hemiLight.intensity = (0.55 + daylight * 0.42) * (1 - rain * 0.2);
 
-    // Subterranean chamber warm fill subtly boosts at night so players always see the ants!
-    const nightBoost = 1 + (1 - daylight) * 0.42;
+    const nightBoost = 1 + (1 - daylight) * 0.45;
     terrarium.chamberLights.forEach((pl, i) => {
-      const base = i === 4 ? 3.2 : i === 2 || i === 3 || i === 1 ? 2.1 : 1.45;
-      pl.intensity = base * nightBoost * (lensMode === 'infrared' ? 1.55 : 1.0);
+      const base = i === 0 ? 3.4 : 2.6;
+      pl.intensity = base * nightBoost * (lensMode === 'infrared' ? 1.45 : 1.0);
     });
 
-    // Grass wind sway
-    const windAmp = 0.06 + weatherState.wind * 0.24;
-    for (let i = 0; i < blades.length; i++) {
-      const bl = blades[i];
-      bl.mesh.rotation.z = bl.baseRotZ + Math.sin(time * (1.8 + weatherState.wind * 3.0) + bl.phase) * windAmp;
-      bl.mesh.rotation.x = bl.baseRotX + Math.cos(time * 1.4 + bl.phase) * windAmp * 0.5;
-    }
+    // Subtle global group wind sway (zero per-blade loop!)
+    grassGroup.rotation.z = Math.sin(time * (1.6 + weatherState.wind * 2.5)) * (0.008 + weatherState.wind * 0.02);
 
     // Dust motes drift
     dustMotes.visible = rain < 0.35 && daylight > 0.15;

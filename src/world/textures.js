@@ -94,9 +94,9 @@ export function createCutawayTextures(width = 768, height = 420) {
       const inCavity = Math.max(0, Math.min(1, sdf / 0.68));
       const edgeLip = Math.exp(-Math.pow((sdf - 0.04) * 5.2, 2)); // slight sunlit dry clay edge
 
-      let r = layer.base[0] * (1 - inCavity * 0.52) + layer.dark[0] * (inCavity * 0.52);
-      let g = layer.base[1] * (1 - inCavity * 0.52) + layer.dark[1] * (inCavity * 0.52);
-      let b = layer.base[2] * (1 - inCavity * 0.52) + layer.dark[2] * (inCavity * 0.52);
+      let r = layer.base[0] * (1 - inCavity * 0.42) + layer.dark[0] * (inCavity * 0.42);
+      let g = layer.base[1] * (1 - inCavity * 0.42) + layer.dark[1] * (inCavity * 0.42);
+      let b = layer.base[2] * (1 - inCavity * 0.42) + layer.dark[2] * (inCavity * 0.42);
 
       // Blend horizontal clay bands & fine humus/ochre variegation
       const mod = 0.8 + n1 * 0.34 + (stratum - 0.5) * 0.14 + (grain - 0.5) * 0.11;

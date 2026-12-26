@@ -9,7 +9,9 @@ import {
   NODES,
   ADJACENCY,
   EDGE_MAP,
-  evalTunnelCurve,
+  evalTunnelFloorPose,
+  getChamberFloorY,
+  getExactCavityZ,
   getSurfaceY
 } from '../world/constants.js';
 import { CASTE_META } from './identity.js';
@@ -123,7 +125,10 @@ export class AntAgent {
       start.z + (Math.random() - 0.5) * 0.28
     );
     this.yaw = Math.random() * Math.PI * 2;
+    this.pitch = 0;
     this.speed = 0;
+    this.bubbleText = '';
+    this.bubbleKind = 'thought'; // 'speech' | 'thought'
 
     // Navigation
     this.currentNodeId = startNodeId;
@@ -147,10 +152,10 @@ export class AntAgent {
     this.targetEdgeId = null;
     this.partnerId = null;
 
-    // Subjective awareness fields (no external commands — pure internal experience)
-    this.perception = 'Observando a textura da argila ao redor.';
-    this.decision = 'Analisando o próximo passo por vontade própria.';
-    this.thought = 'Tudo tão silencioso por aqui... vou sentir o cheiro do lugar primeiro.';
+    // Subjective awareness fields (compact!)
+    this.perception = 'Barro fresco, ar calmo.';
+    this.decision = 'Sentir o ambiente.';
+    this.thought = 'Que silêncio bom...';
     this.whisperTimer = 0;
     this.socialCooldown = 8;
 
@@ -158,14 +163,36 @@ export class AntAgent {
     this.bonds = new Map();
     this.infraredMode = false;
 
-    this.laneOffset = (Math.random() - 0.5) * 0.28;
-    this.localJitterX = (Math.random() - 0.5) * 0.65;
-    this.localJitterZ = (Math.random() - 0.5) * 0.25;
+    this.laneOffset = (Math.random() - 0.5) * 0.24;
+    this.localJitterX = (Math.random() - 0.5) * 0.55;
+    this.localJitterZ = (Math.random() - 0.5) * 0.2;
     this.ageMinutes = 180 + Math.floor(Math.random() * 600);
     this.tasksCompleted = 0;
 
     this.mesh.root.position.copy(this.pos);
+    this.mesh.root.rotation.order = 'YXZ';
     this.mesh.root.rotation.y = this.yaw;
+  }
+
+  getBubble() {
+    if (this.bubbleText) return { text: this.bubbleText, kind: this.bubbleKind };
+    if (this.isLost) return { text: 'Sem trilha...', kind: 'thought' };
+    if (this.task === 'DEFEND') return { text: 'Pra trás!', kind: 'speech' };
+    if (this.task === 'RESCUE') return { text: 'Cadê ela?', kind: 'thought' };
+    if (this.task === 'TROPHALLAXIS') return { text: 'Toma néctar', kind: 'speech' };
+    if (this.task === 'GREET_QUEEN') return { text: 'Tudo firme?', kind: 'speech' };
+    if (this.task === 'EVACUATE_BROOD') return { text: 'Água subindo!', kind: 'thought' };
+    if (this.task === 'EXCAVATE') return { text: this.carrying === 'clay' ? 'Barro fora' : 'Barro solto', kind: 'thought' };
+    if (this.task === 'CLEAR_BLOCK') return { text: 'Puxa folha', kind: 'thought' };
+    if (this.task === 'CLEAN_WASTE') return { text: 'Pro lixão', kind: 'thought' };
+    if (this.task === 'CARRY_FOOD') return { text: 'Pesado...', kind: 'thought' };
+    if (this.task === 'FORAGE') return { text: 'Buscar comida', kind: 'thought' };
+    if (this.task === 'TEND_FUNGUS') return { text: 'Horta úmida', kind: 'thought' };
+    if (this.task === 'NURSE_BROOD') return { text: 'Ovos firmes', kind: 'thought' };
+    if (this.task === 'DRINK') return { text: 'Que sede', kind: 'thought' };
+    if (this.task === 'REST') return { text: 'Descansar...', kind: 'thought' };
+    if (this.task === 'ROYAL') return { text: 'Tudo calmo', kind: 'thought' };
+    return { text: 'Olha ali', kind: 'thought' };
   }
 
   remember(text, clockStr) {
@@ -513,6 +540,10 @@ export class AntAgent {
     if (isSmallColony || Math.random() < 0.25) {
       this.remember(`Decidiu: ${this.decision}`, clock);
     }
+    if (ctx.archive) {
+      ctx.archive.append(this, 'pensamento', this.thought, worldState, this.currentNodeId);
+      ctx.archive.append(this, 'decisao', this.decision, worldState, this.currentNodeId);
+    }
   }
 
   becomeLost(worldState, logEvent) {
@@ -532,7 +563,7 @@ export class AntAgent {
     logEvent(`${this.name} se afastou da trilha e tenta reencontrar o olheiro por conta própria.`, 'lost', { antId: this.id });
   }
 
-  converseWith(other, worldState, ants, logEvent) {
+  converseWith(other, worldState, ants, logEvent, archive = null) {
     if (this.socialCooldown > 0 || other.socialCooldown > 0) return;
     this.socialCooldown = 22 + Math.random() * 14;
     other.socialCooldown = 22 + Math.random() * 14;
@@ -565,13 +596,31 @@ export class AntAgent {
 
     this.thought = lineA;
     other.thought = lineB;
-    this.whisperTimer = 6.5;
-    other.whisperTimer = 5.5;
+    this.bubbleKind = 'speech';
+    other.bubbleKind = 'speech';
+    this.bubbleText = worldState.rainIntensity > 0.35
+      ? 'Chuva forte!'
+      : Object.keys(worldState.collapses).length > 0
+        ? 'Túnel caiu!'
+        : worldState.foodStore < 28
+          ? 'Pouca comida'
+          : 'Tudo firme?';
+    other.bubbleText = worldState.rainIntensity > 0.35
+      ? 'Senti também'
+      : Object.keys(worldState.collapses).length > 0
+        ? 'Já vou lá'
+        : 'Tudo certo';
+    this.whisperTimer = 5.5;
+    other.whisperTimer = 5.0;
     const clock = worldState.getFormattedClock();
-    this.remember(`Conversou com ${other.name}.`, clock);
-    other.remember(`Ouviu ${this.name} ao cruzar o caminho.`, clock);
+    this.remember(`Falou com ${other.name}: “${this.bubbleText}”`, clock);
+    other.remember(`Respondeu a ${this.name}: “${other.bubbleText}”`, clock);
+    if (archive) {
+      archive.append(this, 'fala', lineA, worldState, this.currentNodeId, other.name);
+      archive.append(other, 'fala', lineB, worldState, other.currentNodeId, this.name);
+    }
     if (isSmall || Math.random() < 0.25) {
-      logEvent(`${this.name} disse a ${other.name}: “${lineA}”`, 'info', { antId: this.id });
+      logEvent(`${this.name} → ${other.name}: “${this.bubbleText}”`, 'info', { antId: this.id });
     }
   }
 
@@ -682,12 +731,12 @@ export class AntAgent {
           this.whisperTimer = 5;
           this.remember(`Compartilhou néctar com ${other.name}.`, worldState.getFormattedClock());
         } else {
-          this.converseWith(other, worldState, ants, logEvent);
+          this.converseWith(other, worldState, ants, logEvent, ctx.archive);
         }
       }
     }
 
-    // Smooth path movement along Bezier tunnels or continuous surface
+    // Smooth path movement with physically coherent floor height, Z clearance, and slope pitch
     if (this.activeEdge) {
       const na = NODES[this.edgeFrom];
       const nb = NODES[this.edgeTo];
@@ -698,6 +747,35 @@ export class AntAgent {
 
       this.edgeT += (moveSpeed / len) * dt;
       this.speed = moveSpeed;
+
+      // Physically stop right in front of collapse rubble instead of walking through rocks!
+      const colSev = worldState.collapses[this.activeEdge.id] || 0;
+      if (colSev > 0.15 && this.edgeT >= 0.34) {
+        if (this.task === 'EXCAVATE' && !this.carrying) {
+          worldState.collapses[this.activeEdge.id] = Math.max(0, colSev - 0.36);
+          this.carrying = 'clay';
+          this.tasksCompleted += 1;
+          this.bubbleKind = 'thought';
+          this.bubbleText = 'Barro fora';
+          if (worldState.collapses[this.activeEdge.id] <= 0.08) {
+            delete worldState.collapses[this.activeEdge.id];
+            logEvent(`${this.name} reabriu o túnel.`, 'repair', { antId: this.id });
+          }
+          // Turn around cleanly back toward the origin node
+          const prevOrigin = this.edgeFrom;
+          this.edgeFrom = this.edgeTo;
+          this.edgeTo = prevOrigin;
+          this.edgeT = 1 - 0.34;
+          this.setRoute('S_MOUND_LIP', worldState, pheromones);
+        } else {
+          // Turn back if path collapsed mid-walk
+          this.edgeT = 0.3;
+          this.activeEdge = null;
+          this.deliberateNextChoice(ctx);
+        }
+        this.syncMesh(dt, time);
+        return;
+      }
 
       if (this.carrying === 'food' || this.carrying === 'seed' || this.carrying === 'honeydew') {
         pheromones.deposit(this.activeEdge.id, 'food', dt * 0.34);
@@ -716,21 +794,26 @@ export class AntAgent {
       const prevZ = this.pos.z;
 
       if (this.activeEdge.tunnel) {
-        const pt = evalTunnelCurve(this.activeEdge, curveT);
-        const floorDrop = this.activeEdge.r * 0.56;
-        this.pos.set(pt.x, pt.y - floorDrop + 0.04, pt.z + this.laneOffset * 0.45);
+        const pt = evalTunnelFloorPose(this.activeEdge, curveT);
+        // Clamp Z strictly in front of curved soil wall so ants never clip inside clay!
+        const wallZ = getExactCavityZ(pt.x, pt.y);
+        const safeZ = Math.max(wallZ + 0.22, Math.min(4.78, pt.z + this.laneOffset * 0.35));
+        this.pos.set(pt.x, pt.y + 0.03, safeZ);
       } else {
-        const x = na.x + (nb.x - na.x) * clampedT + this.laneOffset * 0.7;
+        const x = na.x + (nb.x - na.x) * clampedT + this.laneOffset * 0.55;
         const z = na.z + (nb.z - na.z) * clampedT;
-        this.pos.set(x, getSurfaceY(x, z) + 0.04, z);
+        this.pos.set(x, getSurfaceY(x, z) + 0.03, z);
       }
 
       const dx = this.pos.x - prevX;
+      const dy = this.pos.y - prevY;
       const dz = this.pos.z - prevZ;
-      if (Math.hypot(dx, dz) > 0.002) {
+      const horiz = Math.hypot(dx, dz);
+      if (horiz > 0.002) {
         this.yaw = Math.atan2(-dz, dx);
-      } else {
-        this.yaw = (this.pos.y - prevY) >= 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
+        this.pitch = Math.max(-1.18, Math.min(1.18, Math.atan2(dy, horiz)));
+      } else if (Math.abs(dy) > 0.002) {
+        this.pitch = dy >= 0 ? 1.15 : -1.15;
       }
 
       if (this.edgeT >= 1) {
@@ -751,14 +834,37 @@ export class AntAgent {
       this.taskTimer -= dt;
       const node = NODES[this.currentNodeId];
       if (node) {
-        const tx = node.x + Math.sin(time * 0.75 + this.identity.skin.seed) * 0.65 + this.localJitterX * 0.45;
-        const tz = node.z + Math.cos(time * 0.55 + this.identity.skin.seed) * (node.kind === 'surface' ? 0.55 : 0.16);
+        const spanX = node.kind === 'chamber' ? node.rx * 0.52 : 0.48;
+        const tx = node.x + Math.sin(time * 0.7 + this.identity.skin.seed) * spanX + this.localJitterX * 0.25;
+        const tz = node.z + Math.cos(time * 0.5 + this.identity.skin.seed) * (node.kind === 'surface' ? 0.5 : 0.14);
+        const prevX = this.pos.x;
+        const prevY = this.pos.y;
+        const prevZ = this.pos.z;
         this.pos.x += (tx - this.pos.x) * dt * 1.4;
         this.pos.z += (tz - this.pos.z) * dt * 1.4;
-        this.pos.y = node.kind === 'surface' ? getSurfaceY(this.pos.x, this.pos.z) + 0.04 : node.walkY + 0.03;
-        this.yaw += (Math.atan2(-(tz - this.pos.z), tx - this.pos.x) - this.yaw) * dt * 1.2;
+        if (node.kind === 'surface') {
+          this.pos.y = getSurfaceY(this.pos.x, this.pos.z) + 0.03;
+        } else if (node.kind === 'chamber') {
+          this.pos.y = getChamberFloorY(node, this.pos.x) + 0.03;
+          const wallZ = getExactCavityZ(this.pos.x, this.pos.y);
+          this.pos.z = Math.max(wallZ + 0.22, Math.min(4.78, this.pos.z));
+        } else {
+          this.pos.y = node.walkY + 0.03;
+        }
+        const dx = this.pos.x - prevX;
+        const dy = this.pos.y - prevY;
+        const dz = this.pos.z - prevZ;
+        const horiz = Math.hypot(dx, dz);
+        if (horiz > 0.001) {
+          this.yaw += (Math.atan2(-dz, dx) - this.yaw) * Math.min(1, dt * 4);
+          this.pitch = Math.max(-0.55, Math.min(0.55, Math.atan2(dy, horiz)));
+        } else {
+          this.pitch *= 0.9;
+        }
       }
       if (this.taskTimer <= 0) {
+        this.bubbleText = '';
+        this.bubbleKind = 'thought';
         this.deliberateNextChoice(ctx);
       }
     }
@@ -926,6 +1032,8 @@ export class AntAgent {
     while (diff > Math.PI) diff -= Math.PI * 2;
     while (diff < -Math.PI) diff += Math.PI * 2;
     this.mesh.root.rotation.y += diff * Math.min(1, dt * 11);
+    const targetPitch = this.pitch || 0;
+    this.mesh.root.rotation.z += (targetPitch - this.mesh.root.rotation.z) * Math.min(1, dt * 9);
 
     this.mesh.animate(dt, time, this.speed, {
       hp: this.hp,

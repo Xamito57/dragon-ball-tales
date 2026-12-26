@@ -115,7 +115,12 @@ export class PheromoneField {
       }
     });
 
-    // Update vertex colors
+    // Throttle GPU vertex-color upload to ~6 Hz (massive mobile perf win!)
+    this.uploadAccum = (this.uploadAccum || 0) + dt;
+    if (this.uploadAccum < 0.16 && this.initializedColors) return;
+    this.uploadAccum = 0;
+    this.initializedColors = true;
+
     const colAttr = this.points.geometry.attributes.color;
     for (let i = 0; i < this.samples.length; i++) {
       const s = this.samples[i];

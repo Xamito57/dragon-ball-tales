@@ -23,21 +23,21 @@ export function getSurfaceY(x, z) {
   const mdz = z - 2.6;
   const md2 = mdx * mdx * 0.095 + mdz * mdz * 0.14;
   const mound = Math.exp(-md2) * 2.55;
-  // Shallow funnel crater right at the main entrance mouth (-6.2, 3.6)
+  // Shallow funnel crater right at the main entrance mouth (-6.2, 4.35)
   const cdx = x - (-6.2);
-  const cdz = z - 3.6;
+  const cdz = z - 4.35;
   const crater = Math.exp(-(cdx * cdx * 0.9 + cdz * cdz * 1.15)) * 0.72;
   y += mound - crater;
 
-  // Secondary east ventilation turret near (+4.4, +3.6)
+  // Secondary east ventilation turret near (+4.4, +4.35)
   const edx = x - 4.4;
-  const edz = z - 3.6;
+  const edz = z - 4.35;
   y += Math.exp(-(edx * edx * 0.45 + edz * edz * 0.55)) * 0.92;
   y -= Math.exp(-(edx * edx * 2.1 + edz * edz * 2.4)) * 0.38;
 
-  // West hygiene shaft lip near (-11.6, +3.3)
+  // West hygiene shaft lip near (-11.6, +4.32)
   const wdx = x - (-11.6);
-  const wdz = z - 3.3;
+  const wdz = z - 4.32;
   y += Math.exp(-(wdx * wdx * 0.55 + wdz * wdz * 0.6)) * 0.65;
   y -= Math.exp(-(wdx * wdx * 2.4 + wdz * wdz * 2.4)) * 0.3;
 
@@ -150,19 +150,19 @@ const JUNCTIONS = [
   { id: 'J13', x: -11.6, y: -0.35, z: 4.32, r: 0.4, kind: 'shaft' }
 ];
 
-// Surface ecological landmarks (positioned intentionally by Impeccable layout thesis)
+// Surface ecological landmarks — entrance portals align EXACTLY above cutaway shafts!
 const SURFACE_POIS = [
-  { id: 'S_MOUND_LIP', x: -6.2, z: 3.65, kind: 'surface', role: 'entrance', label: 'Olheiro Principal' },
-  { id: 'S_EAST_LIP', x: 4.4, z: 3.65, kind: 'surface', role: 'entrance', label: 'Respiro Leste' },
-  { id: 'S_WEST_LIP', x: -11.6, z: 3.35, kind: 'surface', role: 'entrance', label: 'Saída Oeste' },
-  { id: 'S_MIDDEN', x: -13.4, z: -1.8, kind: 'surface', role: 'midden', label: 'Lixão da Colônia' },
+  { id: 'S_MOUND_LIP', x: -6.2, z: 4.35, kind: 'surface', role: 'entrance', label: 'Olheiro' },
+  { id: 'S_EAST_LIP', x: 4.4, z: 4.35, kind: 'surface', role: 'entrance', label: 'Respiro' },
+  { id: 'S_WEST_LIP', x: -11.6, z: 4.32, kind: 'surface', role: 'entrance', label: 'Saída Oeste' },
+  { id: 'S_MIDDEN', x: -13.4, z: -1.8, kind: 'surface', role: 'midden', label: 'Lixão' },
   { id: 'S_CROSSROAD', x: -1.3, z: 1.5, kind: 'surface', role: 'path' },
-  { id: 'S_DEW_POOL', x: 0.9, z: -2.2, kind: 'surface', role: 'water', label: 'Poça de Orvalho' },
-  { id: 'S_FOOD_FRUIT', x: 8.6, z: 0.9, kind: 'surface', role: 'food', label: 'Manga Caída' },
+  { id: 'S_DEW_POOL', x: 0.9, z: -2.2, kind: 'surface', role: 'water', label: 'Poça' },
+  { id: 'S_FOOD_FRUIT', x: 8.6, z: 0.9, kind: 'surface', role: 'food', label: 'Manga' },
   { id: 'S_FOOD_SEEDS', x: 11.4, z: -2.8, kind: 'surface', role: 'seeds', label: 'Sementes' },
-  { id: 'S_APHIDS', x: 5.9, z: -4.4, kind: 'surface', role: 'aphids', label: 'Broto com Pulgões' },
+  { id: 'S_APHIDS', x: 5.9, z: -4.4, kind: 'surface', role: 'aphids', label: 'Pulgões' },
   { id: 'S_PATROL_N', x: -2.4, z: -5.4, kind: 'surface', role: 'patrol' },
-  { id: 'S_TERRACOTTA', x: 10.6, z: -5.8, kind: 'surface', role: 'shelter', label: 'Caco de Vaso' },
+  { id: 'S_TERRACOTTA', x: 10.6, z: -5.8, kind: 'surface', role: 'shelter', label: 'Vaso' },
   { id: 'S_PREDATOR_GATE', x: 13.8, z: -4.1, kind: 'surface', role: 'perimeter' }
 ];
 
@@ -172,7 +172,7 @@ for (const c of CHAMBERS) {
   NODES[c.id] = { ...c, walkY: c.y + c.floorOffset };
 }
 for (const j of JUNCTIONS) {
-  NODES[j.id] = { ...j, walkY: j.y - j.r * 0.56 };
+  NODES[j.id] = { ...j, walkY: j.y - j.r * 0.62 };
 }
 for (const s of SURFACE_POIS) {
   const sy = getSurfaceY(s.x, s.z);
@@ -180,39 +180,38 @@ for (const s of SURFACE_POIS) {
 }
 
 // Connected edges (both visual tunnels underground and walkable routes on surface).
-// Underground edges carry radius `r` and curve control offset `bend` for the SDF carver.
 export const EDGES = [
-  // Entrances / vertical shafts (cutaway transitions)
-  { a: 'S_MOUND_LIP', b: 'J12', tunnel: true, r: 0.48, bend: [0.05, 0.0], surfaceEntry: true },
-  { a: 'J12', b: 'C0', tunnel: true, r: 0.46, bend: [0.22, -0.05], collapsible: true },
-  { a: 'S_EAST_LIP', b: 'J11', tunnel: true, r: 0.42, bend: [0.0, 0.0], surfaceEntry: true },
-  { a: 'J11', b: 'C1', tunnel: true, r: 0.44, bend: [-0.28, -0.08], collapsible: true },
-  { a: 'S_WEST_LIP', b: 'J13', tunnel: true, r: 0.4, bend: [0.0, 0.0], surfaceEntry: true },
-  { a: 'J13', b: 'J08', tunnel: true, r: 0.4, bend: [-0.15, -0.1], collapsible: true },
+  // Entrances / vertical shafts (exact vertical alignment with S_*_LIP!)
+  { a: 'S_MOUND_LIP', b: 'J12', tunnel: true, r: 0.5, bend: [0.02, 0.0], surfaceEntry: true },
+  { a: 'J12', b: 'C0', tunnel: true, r: 0.48, bend: [0.16, -0.05], collapsible: true },
+  { a: 'S_EAST_LIP', b: 'J11', tunnel: true, r: 0.44, bend: [0.0, 0.0], surfaceEntry: true },
+  { a: 'J11', b: 'C1', tunnel: true, r: 0.44, bend: [-0.22, -0.06], collapsible: true },
+  { a: 'S_WEST_LIP', b: 'J13', tunnel: true, r: 0.42, bend: [0.0, 0.0], surfaceEntry: true },
+  { a: 'J13', b: 'J08', tunnel: true, r: 0.42, bend: [-0.1, -0.08], collapsible: true },
 
   // Underground gallery loops
-  { a: 'C0', b: 'J01', tunnel: true, r: 0.44, bend: [0.1, 0.35], collapsible: true },
-  { a: 'J01', b: 'C1', tunnel: true, r: 0.44, bend: [0.1, -0.25], collapsible: true },
-  { a: 'C0', b: 'J02', tunnel: true, r: 0.45, bend: [-0.4, 0.15] },
-  { a: 'J02', b: 'C3', tunnel: true, r: 0.45, bend: [-0.18, -0.22], collapsible: true },
-  { a: 'C0', b: 'J03', tunnel: true, r: 0.42, bend: [0.35, -0.2] },
-  { a: 'J03', b: 'C2', tunnel: true, r: 0.44, bend: [0.18, 0.2], collapsible: true },
-  { a: 'C1', b: 'J04', tunnel: true, r: 0.43, bend: [0.1, 0.28], collapsible: true },
-  { a: 'J04', b: 'C2', tunnel: true, r: 0.44, bend: [-0.08, -0.32] },
-  { a: 'C3', b: 'J05', tunnel: true, r: 0.42, bend: [0.45, -0.2] },
-  { a: 'J05', b: 'C4', tunnel: true, r: 0.42, bend: [0.22, -0.35], collapsible: true },
-  { a: 'C2', b: 'J10', tunnel: true, r: 0.4, bend: [0.22, 0.08] },
-  { a: 'J10', b: 'C4', tunnel: true, r: 0.4, bend: [-0.25, 0.18], collapsible: true },
-  { a: 'C4', b: 'J06', tunnel: true, r: 0.42, bend: [0.1, 0.35] },
-  { a: 'J06', b: 'C5', tunnel: true, r: 0.43, bend: [0.25, -0.28], floodProne: true },
-  { a: 'J04', b: 'J06', tunnel: true, r: 0.39, bend: [0.55, 0.1], floodProne: true },
-  { a: 'C1', b: 'J07', tunnel: true, r: 0.42, bend: [0.2, 0.25] },
-  { a: 'J07', b: 'C6', tunnel: true, r: 0.42, bend: [0.05, 0.22], collapsible: true },
-  { a: 'J07', b: 'C5', tunnel: true, r: 0.42, bend: [0.32, 0.1], floodProne: true },
-  { a: 'J08', b: 'C3', tunnel: true, r: 0.42, bend: [-0.15, -0.2] },
-  { a: 'J08', b: 'J09', tunnel: true, r: 0.39, bend: [-0.65, -0.15] },
-  { a: 'J09', b: 'C7', tunnel: true, r: 0.42, bend: [-0.08, 0.2] },
-  { a: 'J09', b: 'J05', tunnel: true, r: 0.39, bend: [0.05, 0.28] },
+  { a: 'C0', b: 'J01', tunnel: true, r: 0.46, bend: [0.1, 0.28], collapsible: true },
+  { a: 'J01', b: 'C1', tunnel: true, r: 0.46, bend: [0.1, -0.2], collapsible: true },
+  { a: 'C0', b: 'J02', tunnel: true, r: 0.46, bend: [-0.36, 0.14] },
+  { a: 'J02', b: 'C3', tunnel: true, r: 0.46, bend: [-0.16, -0.2], collapsible: true },
+  { a: 'C0', b: 'J03', tunnel: true, r: 0.44, bend: [0.3, -0.18] },
+  { a: 'J03', b: 'C2', tunnel: true, r: 0.45, bend: [0.16, 0.18], collapsible: true },
+  { a: 'C1', b: 'J04', tunnel: true, r: 0.44, bend: [0.1, 0.24], collapsible: true },
+  { a: 'J04', b: 'C2', tunnel: true, r: 0.45, bend: [-0.08, -0.28] },
+  { a: 'C3', b: 'J05', tunnel: true, r: 0.44, bend: [0.4, -0.18] },
+  { a: 'J05', b: 'C4', tunnel: true, r: 0.44, bend: [0.18, -0.3], collapsible: true },
+  { a: 'C2', b: 'J10', tunnel: true, r: 0.42, bend: [0.18, 0.08] },
+  { a: 'J10', b: 'C4', tunnel: true, r: 0.42, bend: [-0.22, 0.16], collapsible: true },
+  { a: 'C4', b: 'J06', tunnel: true, r: 0.44, bend: [0.1, 0.3] },
+  { a: 'J06', b: 'C5', tunnel: true, r: 0.44, bend: [0.22, -0.24], floodProne: true },
+  { a: 'J04', b: 'J06', tunnel: true, r: 0.41, bend: [0.5, 0.1], floodProne: true },
+  { a: 'C1', b: 'J07', tunnel: true, r: 0.43, bend: [0.18, 0.22] },
+  { a: 'J07', b: 'C6', tunnel: true, r: 0.43, bend: [0.05, 0.2], collapsible: true },
+  { a: 'J07', b: 'C5', tunnel: true, r: 0.43, bend: [0.28, 0.1], floodProne: true },
+  { a: 'J08', b: 'C3', tunnel: true, r: 0.43, bend: [-0.14, -0.18] },
+  { a: 'J08', b: 'J09', tunnel: true, r: 0.41, bend: [-0.58, -0.14] },
+  { a: 'J09', b: 'C7', tunnel: true, r: 0.43, bend: [-0.08, 0.18] },
+  { a: 'J09', b: 'J05', tunnel: true, r: 0.41, bend: [0.05, 0.25] },
 
   // Surface foraging paths
   { a: 'S_MOUND_LIP', b: 'S_CROSSROAD', tunnel: false },
@@ -250,7 +249,7 @@ EDGES.forEach((edge, idx) => {
   ADJACENCY[edge.b].push({ to: edge.a, edge });
 });
 
-// Evaluate smooth curve point along a tunnel edge in XY cutaway coordinates
+// Evaluate smooth curve point along a tunnel centerline in XY cutaway coordinates
 export function evalTunnelCurve(edge, t) {
   const na = NODES[edge.a];
   const nb = NODES[edge.b];
@@ -263,6 +262,36 @@ export function evalTunnelCurve(edge, t) {
     y: inv * inv * na.y + 2 * inv * t * my + t * t * nb.y,
     z: inv * inv * na.z + 2 * inv * t * mz + t * t * nb.z
   };
+}
+
+// Single source of truth for exact walkable floor Y inside a chamber at local X
+export function getChamberFloorY(chamber, x) {
+  const dx = Math.max(-0.92, Math.min(0.92, (x - chamber.x) / chamber.rx));
+  const curve = Math.sqrt(Math.max(0.15, 1 - dx * dx));
+  return chamber.y + chamber.floorOffset * curve * 0.92;
+}
+
+// Single source of truth for walkable tunnel floor position & tangent connecting endpoint walkYs smoothly!
+export function evalTunnelFloorPose(edge, t) {
+  const na = NODES[edge.a];
+  const nb = NODES[edge.b];
+  const c = evalTunnelCurve(edge, t);
+  const d0 = na.kind === 'surface' ? 0 : na.kind === 'chamber' ? na.floorOffset * 0.92 : -edge.r * 0.62;
+  const d1 = nb.kind === 'surface' ? 0 : nb.kind === 'chamber' ? nb.floorOffset * 0.92 : -edge.r * 0.62;
+  const drop = d0 + (d1 - d0) * t;
+  // Slight downward sag in the middle of horizontal tunnels, zero for vertical shafts
+  const isVertical = edge.surfaceEntry;
+  const y = isVertical ? c.y : c.y + drop;
+  const z = Math.min(WORLD.frontZ - 0.58, Math.max(WORLD.frontZ - 1.4, c.z));
+  return { x: c.x, y, z };
+}
+
+// Compute exact wall recess Z for any (x, y) — guarantees ants NEVER sink into the curved wall!
+export function getExactCavityZ(x, y) {
+  const sdf = evalCutawaySDF(x, y);
+  if (sdf <= 0) return WORLD.frontZ;
+  const t = Math.min(1, sdf / 0.82);
+  return WORLD.frontZ - Math.sqrt(1 - (1 - t) * (1 - t)) * WORLD.cavityDepth;
 }
 
 // Compute the exact SDF (> 0 means inside carved cavity) of all underground chambers & tunnels

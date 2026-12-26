@@ -117,30 +117,39 @@ export class WorldState {
       this.logEvent(`Amanheceu no quintal (Dia ${this.day}).`, 'day');
     }
 
-    // Autonomous weather transitions
+    // Autonomous weather transitions matching time of day
     this.weatherTimer -= dt;
     if (this.weatherTimer <= 0) {
       const r = Math.random();
+      const isDawn = this.hour >= 5 && this.hour < 8;
       if (this.weather === 'rain') {
         this.weather = r < 0.65 ? 'sun' : 'wind';
-        this.weatherTimer = 38 + Math.random() * 25;
-        this.logEvent('A chuva passou e o barro começa a secar devagar.', 'weather');
-      } else if (r < 0.34) {
+        this.weatherTimer = 40 + Math.random() * 24;
+        this.targetRain = 0;
+        this.targetWind = this.weather === 'wind' ? 0.68 : 0.16;
+        this.logEvent('Chuva cessou.', 'weather');
+      } else if (isDawn && r < 0.5) {
+        this.weather = 'sun';
+        this.weatherTimer = 34;
+        this.targetRain = 0;
+        this.targetWind = 0.12;
+        this.puddleLevel = Math.min(1, this.puddleLevel + 0.18);
+        this.fungusHealth = Math.min(100, this.fungusHealth + 8);
+        this.logEvent('Orvalho da manhã refrescou a horta.', 'weather');
+      } else if (r < 0.32) {
         this.triggerRain();
-      } else if (r < 0.6) {
+      } else if (r < 0.58) {
         this.weather = 'wind';
         this.weatherTimer = 28 + Math.random() * 20;
         this.targetRain = 0;
         this.targetWind = 0.78;
-        if (Math.random() < 0.65 && this.entranceBlock < 0.1) {
-          this.triggerLeafBlock();
-        }
-      } else if (r < 0.8) {
+        this.logEvent('Vento forte no quintal.', 'weather');
+      } else if (r < 0.78 && this.hour >= 10 && this.hour <= 17) {
         this.weather = 'heat';
         this.weatherTimer = 30 + Math.random() * 18;
         this.targetRain = 0;
         this.targetWind = 0.1;
-        this.logEvent('Calor seco no solo: o jardim de fungos perde umidade rápido.', 'weather');
+        this.logEvent('Calor seco no solo.', 'weather');
       } else {
         this.weather = 'sun';
         this.weatherTimer = 36 + Math.random() * 24;
@@ -180,27 +189,34 @@ export class WorldState {
     const dryPenalty = this.weather === 'heat' ? 0.28 : 0.1;
     this.fungusHealth = Math.max(12, Math.min(100, this.fungusHealth - dt * dryPenalty));
 
-    // Periodic autonomous fresh food falling onto the yard
+    // Periodic autonomous fresh food falling onto the yard when depleted
     this.foodRespawnTimer -= dt;
-    if (this.foodRespawnTimer <= 0 && (this.worldFood < 25 || this.worldSeeds < 25)) {
+    if (this.foodRespawnTimer <= 0 && (this.worldFood < 35 || this.worldSeeds < 35)) {
       this.dropFreshFood();
-      this.foodRespawnTimer = 60 + Math.random() * 40;
+      this.foodRespawnTimer = 55 + Math.random() * 35;
     }
 
-    // Autonomous everyday problem scheduler (keeps the world alive organically!)
+    // Coherent random world event scheduler (no nonsense events, never spawns ants!)
     this.alertCooldown -= dt;
     if (this.alertCooldown <= 0) {
-      const roll = Math.random();
-      if (roll < 0.3 && this.onTriggerPredator) {
-        this.onTriggerPredator();
-      } else if (roll < 0.56) {
-        this.triggerCollapse();
-      } else if (roll < 0.78 && this.entranceBlock < 0.1) {
-        this.triggerLeafBlock();
-      } else if (this.onTriggerLostAnt) {
-        this.onTriggerLostAnt();
+      const candidates = [];
+      if (this.wind > 0.35 && this.entranceBlock < 0.1) candidates.push('leaf');
+      if ((this.floodLevel > 0.28 || this.rainIntensity > 0.25 || Math.random() < 0.45) && Object.keys(this.collapses).length < 2) {
+        candidates.push('collapse');
       }
-      this.alertCooldown = 36 + Math.random() * 28;
+      if (this.hour >= 7 && this.hour <= 20 && this.onTriggerPredator) candidates.push('predator');
+      if ((this.rainIntensity > 0.3 || this.wind > 0.45) && this.onTriggerLostAnt) candidates.push('lost');
+      if (this.worldFood < 50) candidates.push('food');
+
+      if (candidates.length > 0) {
+        const pick = candidates[Math.floor(Math.random() * candidates.length)];
+        if (pick === 'leaf') this.triggerLeafBlock();
+        else if (pick === 'collapse') this.triggerCollapse();
+        else if (pick === 'predator') this.onTriggerPredator();
+        else if (pick === 'lost') this.onTriggerLostAnt();
+        else if (pick === 'food') this.dropFreshFood();
+      }
+      this.alertCooldown = 34 + Math.random() * 24;
     }
   }
 }

@@ -37,15 +37,15 @@ export function buildTerrariumWorld(scene) {
   scene.add(worldGroup);
 
   const rand = mulberry32(1337);
-  const { colorTex, bumpTex, minY, maxY } = createCutawayTextures(768, 420);
+  const { colorTex, bumpTex, minY, maxY } = createCutawayTextures(512, 280);
   const surfaceTex = createSurfaceTexture();
   const sideTex = createSideSoilTexture();
   const glassTex = createGlassOverlayTexture();
   const fungusTex = createFungusTexture();
 
-  // --- 1. Sculpted Volumetric SDF Cutaway Front Wall ---
-  const segX = 180;
-  const segY = 104;
+  // --- 1. Sculpted Volumetric SDF Cutaway Front Wall (optimized mesh density) ---
+  const segX = 96;
+  const segY = 58;
   const cutGeo = new THREE.PlaneGeometry(WORLD.maxX - WORLD.minX, maxY - minY, segX, segY);
   const cutPos = cutGeo.attributes.position;
   const cutUv = cutGeo.attributes.uv;
@@ -86,9 +86,9 @@ export function buildTerrariumWorld(scene) {
   const cutawayMat = new THREE.MeshStandardMaterial({
     map: colorTex,
     bumpMap: bumpTex,
-    bumpScale: 0.14,
-    roughness: 0.9,
-    metalness: 0.02
+    bumpScale: 0.12,
+    roughness: 0.92,
+    metalness: 0.0
   });
   const cutawayMesh = new THREE.Mesh(cutGeo, cutawayMat);
   cutawayMesh.receiveShadow = true;
@@ -96,8 +96,8 @@ export function buildTerrariumWorld(scene) {
   worldGroup.add(cutawayMesh);
 
   // --- 2. Asymmetric Top Surface Terrain ---
-  const tSegX = 104;
-  const tSegZ = 56;
+  const tSegX = 60;
+  const tSegZ = 34;
   const surfWidth = WORLD.maxX - WORLD.minX;
   const surfDepth = WORLD.frontZ - WORLD.minZ;
   const surfGeo = new THREE.PlaneGeometry(surfWidth, surfDepth, tSegX, tSegZ);
@@ -144,8 +144,8 @@ export function buildTerrariumWorld(scene) {
   const surfaceMat = new THREE.MeshStandardMaterial({
     map: surfaceTex,
     vertexColors: true,
-    roughness: 0.92,
-    metalness: 0.01
+    roughness: 0.94,
+    metalness: 0.0
   });
   const surfaceMesh = new THREE.Mesh(surfGeo, surfaceMat);
   surfaceMesh.receiveShadow = true;
@@ -161,7 +161,7 @@ export function buildTerrariumWorld(scene) {
   });
 
   const makeWall = (xConst, isLeft) => {
-    const g = new THREE.PlaneGeometry(surfDepth, maxY - WORLD.bottomY, tSegZ, 24);
+    const g = new THREE.PlaneGeometry(surfDepth, maxY - WORLD.bottomY, tSegZ, 16);
     const p = g.attributes.position;
     for (let i = 0; i < p.count; i++) {
       const uz = p.getX(i); // along Z
@@ -181,7 +181,7 @@ export function buildTerrariumWorld(scene) {
   makeWall(WORLD.maxX, false);
 
   // Back wall
-  const backGeo = new THREE.PlaneGeometry(surfWidth, maxY - WORLD.bottomY, tSegX, 20);
+  const backGeo = new THREE.PlaneGeometry(surfWidth, maxY - WORLD.bottomY, tSegX, 14);
   const bp = backGeo.attributes.position;
   for (let i = 0; i < bp.count; i++) {
     const wx = bp.getX(i);
@@ -219,18 +219,14 @@ export function buildTerrariumWorld(scene) {
   rightTrim.position.set(WORLD.maxX + 0.08, WORLD.bottomY + 6.0, WORLD.glassZ - 0.08);
   worldGroup.add(rightTrim);
 
-  // --- 4. Optical Glass Front Pane (subtle seam, rim condensation & light bounce) ---
+  // --- 4. Lightweight Optical Glass Front Pane ---
   const glassGeo = new THREE.PlaneGeometry(surfWidth + 0.02, maxY - WORLD.bottomY - 1.15);
-  const glassMat = new THREE.MeshPhysicalMaterial({
+  const glassMat = new THREE.MeshBasicMaterial({
     color: 0xf4f7f5,
     map: glassTex,
     transparent: true,
-    opacity: 0.24,
-    roughness: 0.12,
-    metalness: 0.05,
-    reflectivity: 0.65,
-    depthWrite: false,
-    side: THREE.FrontSide
+    opacity: 0.22,
+    depthWrite: false
   });
   const glassPane = new THREE.Mesh(glassGeo, glassMat);
   glassPane.position.set(0, WORLD.bottomY + (maxY - WORLD.bottomY - 1.15) * 0.5, WORLD.glassZ);
@@ -394,16 +390,34 @@ export function buildTerrariumWorld(scene) {
   }
   worldGroup.add(pebInst);
 
-  // Mound mouth dark recessed aperture rings on top surface
-  const darkHoleMat = new THREE.MeshBasicMaterial({ color: 0x160c08 });
+  // Mound mouth dark recessed aperture rings + sculpted clay portal collars aligned directly over shafts
+  const darkHoleMat = new THREE.MeshBasicMaterial({ color: 0x140b07 });
+  const collarMat = new THREE.MeshStandardMaterial({ color: 0x9b462d, roughness: 0.92 });
   ['S_MOUND_LIP', 'S_EAST_LIP', 'S_WEST_LIP'].forEach((id, idx) => {
     const n = NODES[id];
-    const r = idx === 0 ? 0.58 : 0.42;
-    const hole = new THREE.Mesh(new THREE.CircleGeometry(r, 16), darkHoleMat);
+    const r = idx === 0 ? 0.56 : 0.42;
+    const hole = new THREE.Mesh(new THREE.CircleGeometry(r, 14), darkHoleMat);
     hole.rotation.x = -Math.PI / 2;
     hole.position.set(n.x, n.y + 0.025, n.z);
     worldGroup.add(hole);
+
+    const collar = new THREE.Mesh(new THREE.TorusGeometry(r, 0.11, 7, 16), collarMat);
+    collar.rotation.x = Math.PI / 2;
+    collar.position.set(n.x, n.y + 0.04, n.z);
+    worldGroup.add(collar);
   });
+
+  // Coherent walkable clay floor shelves carved seamlessly inside tunnels & chambers (exact match to brain.js!)
+  const shelfMat = new THREE.MeshStandardMaterial({ color: 0x6f3924, roughness: 0.96 });
+  for (const ch of CHAMBERS) {
+    const ledge = new THREE.Mesh(
+      new THREE.BoxGeometry(ch.rx * 1.48, 0.12, 1.05),
+      shelfMat
+    );
+    ledge.position.set(ch.x, ch.y + ch.floorOffset * 0.94 - 0.06, ch.z);
+    ledge.receiveShadow = true;
+    worldGroup.add(ledge);
+  }
 
   // --- 6. Dynamic Interactive Ecological Props ---
 
@@ -558,12 +572,10 @@ export function buildTerrariumWorld(scene) {
 
   // 6g. Rising floodwater in Poço de Drenagem (C5) & Surface Dew Puddle
   const sumpChamber = CHAMBERS.find((c) => c.id === 'C5');
-  const waterMat = new THREE.MeshPhysicalMaterial({
+  const waterMat = new THREE.MeshStandardMaterial({
     color: 0x35798e,
-    roughness: 0.08,
-    metalness: 0.12,
-    clearcoat: 0.85,
-    clearcoatRoughness: 0.12,
+    roughness: 0.14,
+    metalness: 0.18,
     transparent: true,
     opacity: 0.72
   });
@@ -572,7 +584,7 @@ export function buildTerrariumWorld(scene) {
   worldGroup.add(sumpWater);
 
   const poolNode = NODES.S_DEW_POOL;
-  const puddleGeo = new THREE.CircleGeometry(1.75, 28);
+  const puddleGeo = new THREE.CircleGeometry(1.75, 20);
   puddleGeo.rotateX(-Math.PI / 2);
   const puddleMesh = new THREE.Mesh(puddleGeo, waterMat);
   puddleMesh.position.set(poolNode.x, poolNode.y + 0.08, poolNode.z);
@@ -597,7 +609,7 @@ export function buildTerrariumWorld(scene) {
       const mid = evalTunnelCurve(edge, 0.5);
       group = new THREE.Group();
       group.position.set(mid.x, mid.y - 0.15, mid.z + 0.15);
-      for (let i = 0; i < 10; i++) {
+      for (let i = 0; i < 8; i++) {
         const clod = new THREE.Mesh(new THREE.DodecahedronGeometry(0.18 + (i % 3) * 0.06, 0), rubbleMat);
         clod.position.set(
           Math.sin(i * 1.9) * 0.38,
@@ -625,25 +637,17 @@ export function buildTerrariumWorld(scene) {
   const entranceObstacle = new THREE.Mesh(obsGeo, leafObsMat);
   entranceObstacle.scale.set(1.9, 1, 2.2);
   entranceObstacle.visible = false;
-  entranceObstacle.castShadow = true;
   worldGroup.add(entranceObstacle);
 
-  // 6j. Subtle warm subterranean chamber fills (so ants inside clay vaults stay beautifully legible!)
+  // 6j. Two wide, soft subterranean chamber fill lights (4x faster than 8 point lights!)
   const chamberLights = [];
   const lightSpecs = [
-    { id: 'C0', color: 0xffd7b0, intensity: 1.4, dist: 5.5 },
-    { id: 'C1', color: 0xffdfa8, intensity: 2.0, dist: 6.2 },
-    { id: 'C2', color: 0xdff2c8, intensity: 2.2, dist: 6.8 },
-    { id: 'C3', color: 0xffccb0, intensity: 2.0, dist: 6.5 },
-    { id: 'C4', color: 0xffc88a, intensity: 3.1, dist: 8.2 }, // Warm regal glow on Queen!
-    { id: 'C5', color: 0x8cc8db, intensity: 1.5, dist: 6.0 },
-    { id: 'C6', color: 0xe6b898, intensity: 1.2, dist: 4.8 },
-    { id: 'C7', color: 0xe3b896, intensity: 1.2, dist: 4.8 }
+    { x: -4.8, y: -5.4, color: 0xffd19d, intensity: 3.4, dist: 19.5 },
+    { x: 4.8, y: -4.8, color: 0xf4dca8, intensity: 2.6, dist: 16.5 }
   ];
   lightSpecs.forEach((spec) => {
-    const ch = CHAMBERS.find((c) => c.id === spec.id);
-    const pl = new THREE.PointLight(spec.color, spec.intensity, spec.dist, 1.45);
-    pl.position.set(ch.x, ch.y + 0.15, WORLD.frontZ + 0.32);
+    const pl = new THREE.PointLight(spec.color, spec.intensity, spec.dist, 1.35);
+    pl.position.set(spec.x, spec.y, WORLD.frontZ + 1.85);
     scene.add(pl);
     chamberLights.push(pl);
   });

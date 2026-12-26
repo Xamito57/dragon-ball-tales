@@ -15,18 +15,18 @@ const NAME_POOL = [
   'Moacir', 'Reinaldo', 'Afonso', 'Dito', 'Cícero', 'Manoel', 'Sebastião', 'Nivaldo'
 ];
 
-// Grounded Neotropical chitin color families (Atta, Camponotus, Ectatomma, Cephalotes, Pachycondyla)
+// Cohesive single-species palette (Brazilian mahogany-copper colony):
+// all 40 ants clearly belong to the same species, distinguished by subtle shade shifts,
+// individual gaster markings, and the tiny biologist thorax paint dot.
 const SKIN_FAMILIES = [
-  { name: 'Jabuticaba', primary: '#2d2022', secondary: '#181012', highlight: '#6a484c', stripe: '#b87b4a' },
-  { name: 'Terra Roxa', primary: '#7a2f1e', secondary: '#3e160d', highlight: '#c96242', stripe: '#e0a967' },
-  { name: 'Âmbar de Mel', primary: '#a86424', secondary: '#522c0c', highlight: '#e2a34f', stripe: '#341a0d' },
-  { name: 'Cobre Velho', primary: '#8c4932', secondary: '#452014', highlight: '#d38a68', stripe: '#221414' },
-  { name: 'Ardósia Verde', primary: '#2f3d39', secondary: '#16201d', highlight: '#6c8b7f', stripe: '#d4a657' },
-  { name: 'Urucum Escuro', primary: '#8f2c2b', secondary: '#421112', highlight: '#d45a4f', stripe: '#f0c48a' },
-  { name: 'Mogno Queimado', primary: '#5c311f', secondary: '#2c140a', highlight: '#a15b38', stripe: '#e8d0ab' },
-  { name: 'Bronze Oliva', primary: '#5d532a', secondary: '#292411', highlight: '#a89958', stripe: '#2c1c12' },
-  { name: 'Canela e Fuligem', primary: '#9e5d38', secondary: '#2a1a15', highlight: '#d99a6a', stripe: '#f2e0be' },
-  { name: 'Carvão Azulado', primary: '#222833', secondary: '#11141c', highlight: '#526580', stripe: '#c98842' }
+  { name: 'Mogno Clássico', primary: '#632c1d', secondary: '#2f130c', highlight: '#a85a3d', stripe: '#d49a66' },
+  { name: 'Cobre Novo', primary: '#753622', secondary: '#38170d', highlight: '#bf6c48', stripe: '#dfa872' },
+  { name: 'Ferrugem Escura', primary: '#562619', secondary: '#28100a', highlight: '#964b33', stripe: '#c98c58' },
+  { name: 'Castanho Canela', primary: '#6f3822', secondary: '#34190e', highlight: '#b86c45', stripe: '#e0b07a' },
+  { name: 'Âmbar Queimado', primary: '#7c4024', secondary: '#3b1c0e', highlight: '#c97848', stripe: '#2a130b' },
+  { name: 'Terra Tostada', primary: '#5b2d1f', secondary: '#2b130d', highlight: '#9c563a', stripe: '#d19868' },
+  { name: 'Mogno Aveludado', primary: '#4e2318', secondary: '#240f0a', highlight: '#8a4531', stripe: '#c78a5c' },
+  { name: 'Bronze Terracota', primary: '#6c3220', secondary: '#33150c', highlight: '#b06142', stripe: '#33170e' }
 ];
 
 const PATTERNS = ['bands', 'chevron', 'speckle', 'saddle', 'dipped', 'stripe'];

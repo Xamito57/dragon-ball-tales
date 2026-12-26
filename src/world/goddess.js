@@ -19,25 +19,22 @@ export class GoddessSystem {
     this.basePos = new THREE.Vector3(-0.6, 5.15, -2.6);
     this.root.position.copy(this.basePos);
 
-    // Translucent smoked-gold/obsidian resin material (mythic yet physically crafted)
-    this.bodyMat = new THREE.MeshPhysicalMaterial({
+    // Lightweight glowing resin material
+    this.bodyMat = new THREE.MeshStandardMaterial({
       color: 0xf4cf84,
       emissive: 0x8f5d22,
-      emissiveIntensity: 0.42,
-      roughness: 0.16,
-      metalness: 0.25,
+      emissiveIntensity: 0.48,
+      roughness: 0.22,
+      metalness: 0.2,
       transparent: true,
-      opacity: 0.62,
+      opacity: 0.68,
       depthWrite: false
     });
 
-    this.wingMat = new THREE.MeshPhysicalMaterial({
+    this.wingMat = new THREE.MeshBasicMaterial({
       color: 0xfff0cc,
-      emissive: 0x6b4b26,
-      emissiveIntensity: 0.28,
-      roughness: 0.1,
       transparent: true,
-      opacity: 0.26,
+      opacity: 0.24,
       side: THREE.DoubleSide,
       depthWrite: false
     });
@@ -151,10 +148,6 @@ export class GoddessSystem {
     );
     this.root.add(this.specks);
 
-    // Soft local point light bathing the very top crest of the mound beneath her
-    this.glowLight = new THREE.PointLight(0xffd27a, 0.9, 10, 1.8);
-    this.root.add(this.glowLight);
-
     scene.add(this.root);
   }
 
@@ -232,79 +225,81 @@ export class GoddessSystem {
     }
   }
 
-  // Generate an omniscient real-time briefing in Mirá's calm, observant Portuguese voice
-  buildOmniscientReport(colony, worldState, predator, chronicle) {
+  // Generate a concise omniscient real-time briefing in Mirá's voice
+  buildOmniscientReport(colony, worldState, predator, chronicle, archive = null) {
     const ants = colony.ants;
     const summary = colony.getSummary();
     const activeProblems = [];
 
     if (predator.active && predator.phase !== 'retreat') {
-      activeProblems.push(`um ${predator.species.name} (${Math.round(predator.hp)} HP) ronda a superfície leste`);
+      activeProblems.push(`${predator.species.name} (${Math.round(predator.hp)} HP)`);
     }
     const colIds = Object.keys(worldState.collapses);
-    if (colIds.length) {
-      activeProblems.push(`há ${colIds.length} túnel(eis) desabado(s): ${colIds.map((c) => c.replace('__', '–')).join(', ')}`);
-    }
-    if (worldState.entranceBlock > 0.2) activeProblems.push('uma folha seca bloqueia parcialmente o olheiro principal');
-    if (worldState.floodLevel > 0.45) activeProblems.push(`a infiltração atingiu ${Math.round(worldState.floodLevel * 100)}% na drenagem`);
-    if (worldState.moldLevel > 0.4) activeProblems.push('bolor começa a tomar a manga caída');
+    if (colIds.length) activeProblems.push(`${colIds.length} túnel(eis) caído(s)`);
+    if (worldState.entranceBlock > 0.2) activeProblems.push('folha no olheiro');
+    if (worldState.floodLevel > 0.45) activeProblems.push(`infiltração ${Math.round(worldState.floodLevel * 100)}%`);
+    if (worldState.moldLevel > 0.4) activeProblems.push('bolor na manga');
 
     const lost = ants.filter((a) => a.isLost);
-    if (lost.length) activeProblems.push(`${lost.map((a) => a.name).join(', ')} perdeu o rastro`);
+    if (lost.length) activeProblems.push(`${lost.map((a) => a.name).join(', ')} sem trilha`);
 
-    const moodSnapshot = ants.slice(0, 6).map((a) => ({
+    const moodSnapshot = ants.slice(0, 8).map((a) => ({
       id: a.id,
       name: a.name,
       caste: a.identity.casteLabel,
       node: a.currentNodeId,
-      thought: a.thought,
+      thought: a.getBubble().text,
+      fullThought: a.thought,
       decision: a.decision
     }));
 
     const recommendation = this.chooseContextualRoleAndChamber(worldState, predator, ants);
+    const totalEntries = archive
+      ? archive.getAllFiles().reduce((s, f) => s + f.entries.length, 0)
+      : 0;
 
     return {
       totalActive: summary.total,
       preparedCount: summary.prepared,
+      totalEntries,
       problemsText: activeProblems.length
-        ? `Vejo atenção exigida agora: ${activeProblems.join('; ')}.`
-        : 'Tudo respira em paz agora — nenhuma crise imediata ameaça as galerias.',
-      weatherNote: `Dia ${worldState.day}, ${worldState.getFormattedClock()} · ${Math.round(worldState.temperature)}°C · despensa em ${Math.round(worldState.foodStore)}, fungo em ${Math.round(worldState.fungusHealth)}%, ${summary.brood} ovo(s).`,
+        ? `Alertas: ${activeProblems.join(' · ')}.`
+        : 'Galerias calmas.',
+      weatherNote: `D${worldState.day} ${worldState.getFormattedClock()} · ${Math.round(worldState.temperature)}°C · Despensa ${Math.round(worldState.foodStore)} · Fungo ${Math.round(worldState.fungusHealth)}%`,
       recommendation,
       moodSnapshot,
-      recentWhisper: chronicle[0] ? chronicle[0].text : 'Ainda não ouvi trocas recentes.'
+      recentWhisper: chronicle[0] ? chronicle[0].text : ''
     };
   }
 
   // Decide the smartest contextual insertion slot & caste if the user asks Mirá to place ants "pelo contexto"
   chooseContextualRoleAndChamber(worldState, predator, ants) {
     if (predator.active && predator.phase !== 'retreat') {
-      return { caste: 'soldada', chamber: 'C0', reason: 'Há um invasor rondando — uma soldada na guarita equilibra a defesa.' };
+      return { caste: 'soldada', chamber: 'C0', reason: 'Soldada na guarita contra o invasor.' };
     }
     if (Object.keys(worldState.collapses).length > 0 || worldState.entranceBlock > 0.25) {
-      return { caste: 'escavadora', chamber: 'C0', reason: 'Há obstrução de terra ou folha — uma escavadora acelera a abertura.' };
+      return { caste: 'escavadora', chamber: 'C0', reason: 'Escavadora na guarita para liberar passagem.' };
     }
     if (worldState.floodLevel > 0.5) {
-      return { caste: 'baba', chamber: 'C3', reason: 'A umidade subiu — uma babá no berçário protege os ovos.' };
+      return { caste: 'baba', chamber: 'C3', reason: 'Babá no berçário para proteger ovos.' };
     }
     if (worldState.foodStore < 34) {
-      return { caste: 'forrageira', chamber: 'C1', reason: 'A despensa está moderada — uma forrageira reforça a coleta.' };
+      return { caste: 'forrageira', chamber: 'C1', reason: 'Forrageira na despensa.' };
     }
     if (worldState.fungusHealth < 58) {
-      return { caste: 'jardineira', chamber: 'C2', reason: 'O fungo perdeu força — uma jardineira na horta recupera o cultivo.' };
+      return { caste: 'jardineira', chamber: 'C2', reason: 'Jardineira na horta.' };
     }
     if (ants.length <= 4) {
-      return { caste: 'forrageira', chamber: 'C2', reason: 'A colônia ainda tem poucas almas — reforçar a horta e a busca de comida ajuda logo.' };
+      return { caste: 'forrageira', chamber: 'C2', reason: 'Reforçar coleta e horta.' };
     }
-    return { caste: 'forrageira', chamber: 'C3', reason: 'O equilíbrio está bom; inserir no berçário mantém o despertar natural.' };
+    return { caste: 'forrageira', chamber: 'C3', reason: 'Despertar no berçário.' };
   }
 
-  // Respond in Portuguese to questions or commands typed to Mirá!
-  handlePrompt(rawText, colony, worldState, predator, chronicle, onBeacon) {
+  // Respond concisely to questions, archive lookups, or insertion commands in Portuguese
+  handlePrompt(rawText, colony, worldState, predator, chronicle, onBeacon, archive = null) {
     const text = rawText.trim();
     const lower = text.toLowerCase();
 
-    // Parse insertion commands ("coloque 3 formigas", "insira uma soldada", "desperte todas", "traga a Marlene", "insira 2 na despensa")
     const insertMatch = lower.match(/\b(insira|inserir|coloque|colocar|traga|trazer|desperte|despertar|adicion|bot[ae]|mande|crie|solte)\b/);
     if (insertMatch) {
       let count = 1;
@@ -316,7 +311,6 @@ export class GoddessSystem {
       else if (lower.includes('quatro')) count = 4;
       else if (lower.includes('cinco')) count = 5;
 
-      // Optional caste keyword
       let caste = null;
       if (lower.includes('soldad')) caste = 'soldada';
       else if (lower.includes('forrageir')) caste = 'forrageira';
@@ -325,7 +319,6 @@ export class GoddessSystem {
       else if (lower.includes('jardineir')) caste = 'jardineira';
       else if (lower.includes('faxineir') || lower.includes('batedor')) caste = 'faxineira';
 
-      // Optional chamber keyword
       let chamber = null;
       if (lower.includes('guarita') || lower.includes('entrada')) chamber = 'C0';
       else if (lower.includes('despensa')) chamber = 'C1';
@@ -336,7 +329,6 @@ export class GoddessSystem {
       else if (lower.includes('descarte')) chamber = 'C6';
       else if (lower.includes('abrigo') || lower.includes('raiz')) chamber = 'C7';
 
-      // Check if user named a specific prepared ant!
       const named = colony.preparedPool.find((p) => lower.includes(p.name.toLowerCase()));
       const rec = this.chooseContextualRoleAndChamber(worldState, predator, colony.ants);
       const targetChamber = chamber || rec.chamber;
@@ -360,31 +352,41 @@ export class GoddessSystem {
         }
       }
 
-      if (inserted.length === 0) {
-        return 'Todas as 40 formigas que guardei já caminham por dentro da terra roxa.';
-      }
-      const names = inserted.slice(0, 6).map((a) => `${a.name} (${a.identity.casteLabel})`).join(', ');
-      const extra = inserted.length > 6 ? ` e mais ${inserted.length - 6}` : '';
-      return `Feito em silêncio — nenhuma delas notou minha mão. Inseri ${inserted.length} no contexto de ${targetChamber}: ${names}${extra}. Elas já despertaram acreditando que sempre pertenceram a esta galeria.`;
+      if (inserted.length === 0) return 'Todas as 40 já estão ativas.';
+      const names = inserted.slice(0, 6).map((a) => a.name).join(', ');
+      const extra = inserted.length > 6 ? ` +${inserted.length - 6}` : '';
+      return `Inseridas em ${targetChamber}: ${names}${extra}.`;
     }
 
-    // Question answers drawn straight from live simulation state
-    const report = this.buildOmniscientReport(colony, worldState, predator, chronicle);
+    // Check if the observer is asking about a specific ant's archive file!
+    if (archive) {
+      const file = archive.findByName(lower);
+      if (file || lower.includes('arquivo') || lower.includes('falou') || lower.includes('registro')) {
+        const target = file || archive.getFile(colony.ants[0]?.id);
+        if (target && target.entries.length > 0) {
+          const recent = target.entries.slice(-5).map((e) => `${e.time} [${e.kind}] ${e.text}`);
+          return `${target.fileName} (${target.entries.length} reg.):\n${recent.join('\n')}`;
+        }
+        return 'Arquivo vazio ainda.';
+      }
+    }
+
+    const report = this.buildOmniscientReport(colony, worldState, predator, chronicle, archive);
     if (lower.includes('tempo') || lower.includes('chuva') || lower.includes('clima')) {
-      return `O céu marca ${report.weatherNote} O próximo giro climático se aproxima em cerca de ${Math.round(worldState.weatherTimer)}s. ${worldState.rainIntensity > 0.3 ? 'A água já dissolve os feromônios lá fora.' : 'O solo segue firme por enquanto.'}`;
+      return `${worldState.getWeatherLabel()} · ${Math.round(worldState.temperature)}°C · giro em ~${Math.round(worldState.weatherTimer)}s.`;
     }
     if (lower.includes('risco') || lower.includes('perigo') || lower.includes('problema') || lower.includes('alerta')) {
-      return `${report.problemsText} Se você quiser minha sugestão: ${report.recommendation.reason}`;
+      return `${report.problemsText} ${report.recommendation.reason}`;
     }
-    if (lower.includes('pensando') || lower.includes('mente') || lower.includes('sentindo') || lower.includes('como estão') || lower.includes('como estao')) {
-      const lines = report.moodSnapshot.map((m) => `• ${m.name} (${m.node}): “${m.thought}”`);
-      return `Escuto todas agora sem que desconfiem:\n${lines.join('\n')}`;
+    if (lower.includes('pensando') || lower.includes('mente') || lower.includes('como estão') || lower.includes('como estao')) {
+      const lines = report.moodSnapshot.map((m) => `• ${m.name}: “${m.thought}”`);
+      return lines.join('\n');
     }
-    if (lower.includes('reserva') || lower.includes('pronta') || lower.includes('faltam') || lower.includes('quantas')) {
-      const sample = colony.preparedPool.slice(0, 5).map((p) => `${p.name} (${p.casteLabel})`).join(', ');
-      return `Há ${colony.ants.length} formigas conscientes caminhando agora e ${colony.preparedPool.length} ainda guardadas prontas para eu inserir (40 no total). Próximas na fila: ${sample || 'nenhuma'}.`;
+    if (lower.includes('reserva') || lower.includes('pronta') || lower.includes('quantas')) {
+      const sample = colony.preparedPool.slice(0, 5).map((p) => p.name).join(', ');
+      return `${colony.ants.length} ativas · ${colony.preparedPool.length} na reserva. Fila: ${sample || 'vazia'}.`;
     }
 
-    return `${report.problemsText}\n${report.weatherNote}\nVocê pode me perguntar o que elas pensam, pedir a previsão, ou ordenar algo como “insira 3 formigas”, “traga uma soldada na guarita” ou “desperte a ${colony.preparedPool[0]?.name || 'próxima'}”.`;
+    return `${report.problemsText} ${report.totalEntries} registros nos arquivos. Ex: “insira 2 soldadas” ou “arquivo da ${colony.ants[0]?.name || 'Dona Amália'}”.`;
   }
 }

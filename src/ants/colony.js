@@ -6,7 +6,7 @@
 // to awaken organically as the brood thrives or whenever triggered in the UI.
 
 import * as THREE from 'three';
-import { CHAMBERS } from '../world/constants.js';
+import { CHAMBERS, getChamberFloorY } from '../world/constants.js';
 import { createAntIdentity } from './identity.js';
 import { createAntMesh } from './antMesh.js';
 import { AntAgent } from './brain.js';
@@ -14,35 +14,34 @@ import { AntAgent } from './brain.js';
 export const TOTAL_PREPARED_ANTS = 40;
 
 export class ColonyManager {
-  constructor(scene, worldState, pheromones, predator, logEvent) {
+  constructor(scene, worldState, pheromones, predator, logEvent, archive) {
     this.scene = scene;
     this.worldState = worldState;
     this.pheromones = pheromones;
     this.predator = predator;
     this.logEvent = logEvent;
+    this.archive = archive;
     this.ants = [];
-    this.preparedPool = []; // 38 pre-authored identities ready to awaken!
+    this.preparedPool = [];
     this.antGroup = new THREE.Group();
     this.antGroup.name = 'colony-ants';
     scene.add(this.antGroup);
 
-    // 3D Brood Cluster — starts with 3 founding eggs tucked inside C3 & C4
+    // 3D Brood Cluster resting accurately on exact chamber floors
     this.broodCount = 3;
-    this.eggTimer = 60;
+    this.eggTimer = 68;
     this.broodMeshes = [];
-    const eggGeo = new THREE.CapsuleGeometry(0.065, 0.095, 5, 8);
-    const eggMat = new THREE.MeshStandardMaterial({ color: 0xf7f0dd, roughness: 0.3, emissive: 0x2a2214 });
+    const eggGeo = new THREE.CapsuleGeometry(0.065, 0.095, 4, 7);
+    const eggMat = new THREE.MeshStandardMaterial({ color: 0xf7f0dd, roughness: 0.35, emissive: 0x2a2214 });
     const nursery = CHAMBERS.find((c) => c.id === 'C3');
     const royal = CHAMBERS.find((c) => c.id === 'C4');
 
     for (let i = 0; i < 18; i++) {
       const m = new THREE.Mesh(eggGeo, eggMat);
       const home = i < 12 ? nursery : royal;
-      m.position.set(
-        home.x + (Math.random() - 0.5) * 1.4,
-        home.y + home.floorOffset + 0.08 + (i % 2) * 0.03,
-        home.z - 0.05 + (Math.random() - 0.5) * 0.22
-      );
+      const ex = home.x + (Math.random() - 0.5) * 1.4;
+      const ey = getChamberFloorY(home, ex) + 0.06 + (i % 2) * 0.03;
+      m.position.set(ex, ey, home.z - 0.05 + (Math.random() - 0.5) * 0.2);
       m.rotation.set(Math.PI * 0.5, Math.random() * 2, Math.random() * 0.5);
       m.visible = i < this.broodCount;
       this.antGroup.add(m);
@@ -54,14 +53,11 @@ export class ColonyManager {
   }
 
   prepareFullRoster() {
-    // Generate all 40 unique identities upfront so every name, skin & personality is guaranteed unique
     const queenId = createAntIdentity(0, 'rainha', 'Dona Amália');
     const pioneerCastes = ['forrageira', 'escavadora', 'faxineira'];
     const pioneerId = createAntIdentity(1, pioneerCastes[Math.floor(Math.random() * pioneerCastes.length)]);
 
     this.preparedPool = [queenId, pioneerId];
-
-    // Remaining 38 carefully balanced castes (total = 40!)
     const remainingCastes = [
       'forrageira', 'forrageira', 'forrageira', 'forrageira', 'forrageira',
       'forrageira', 'forrageira', 'forrageira', 'forrageira', 'forrageira',
@@ -71,39 +67,47 @@ export class ColonyManager {
       'jardineira', 'jardineira', 'jardineira', 'jardineira', 'jardineira',
       'faxineira', 'faxineira', 'faxineira', 'faxineira', 'faxineira'
     ];
-
     remainingCastes.forEach((caste, i) => {
-      this.preparedPool.push(createAntIdentity(i + 2, caste));
+      const id = createAntIdentity(i + 2, caste);
+      this.preparedPool.push(id);
     });
+    if (this.archive) {
+      this.preparedPool.forEach((id) => this.archive.ensureFile(id));
+    }
   }
 
   spawnInitialTwo() {
-    // Pop strictly the first 2 ants (Dona Amália + 1 pioneer) into the active 3D scene!
     const queenId = this.preparedPool.shift();
     const pioneerId = this.preparedPool.shift();
 
     const queenMesh = createAntMesh(queenId);
     const queen = new AntAgent(queenId, queenMesh, 'C2');
-    queen.perception = 'Nota o barro fresco ainda sem trilha e a companheira logo acima.';
-    queen.decision = 'Vou checar o fungo antes de voltar aos ovos.';
-    queen.thought = 'Só nós duas por enquanto... gostei do cheiro úmido dessa câmara.';
-    queen.whisperTimer = 10;
+    queen.perception = 'Barro fresco e silêncio.';
+    queen.decision = 'Conferir a horta.';
+    queen.thought = 'Só nós duas por enquanto.';
+    queen.bubbleKind = 'thought';
+    queen.bubbleText = 'Só nós duas...';
+    queen.whisperTimer = 8;
     this.antGroup.add(queenMesh.root);
     this.ants.push(queen);
 
     const pioneerMesh = createAntMesh(pioneerId);
     const pioneer = new AntAgent(pioneerId, pioneerMesh, 'C0');
-    pioneer.perception = 'Sente o sol batendo na entrada e o eco das galerias vazias.';
-    pioneer.decision = 'Resolvi descer falar com a Dona Amália antes de subir atrás de manga.';
-    pioneer.thought = 'Esse barranco é enorme pra duas formigas, mas vamos dar nosso jeito.';
-    pioneer.whisperTimer = 10;
+    pioneer.perception = 'Sol na entrada, eco vazio.';
+    pioneer.decision = 'Descer falar com a rainha.';
+    pioneer.thought = 'Vou checar Dona Amália.';
+    pioneer.bubbleKind = 'thought';
+    pioneer.bubbleText = 'Ver a rainha';
+    pioneer.whisperTimer = 8;
     this.antGroup.add(pioneerMesh.root);
     this.ants.push(pioneer);
 
     queen.addBond(pioneer, 0.72);
     pioneer.addBond(queen, 0.78);
-    queen.remember(`Começou o formigueiro ao lado de ${pioneer.name}.`, this.worldState.getFormattedClock());
-    pioneer.remember('Escolheu explorar e cuidar deste corte com Dona Amália.', this.worldState.getFormattedClock());
+    if (this.archive) {
+      this.archive.append(queen, 'pensamento', queen.thought, this.worldState, 'C2');
+      this.archive.append(pioneer, 'pensamento', pioneer.thought, this.worldState, 'C0');
+    }
 
     pioneer.setRoute('C2', this.worldState, this.pheromones);
     pioneer.task = 'GREET_QUEEN';
@@ -183,7 +187,7 @@ export class ColonyManager {
   }
 
   triggerRandomLostAnt() {
-    const candidates = this.ants.filter((a) => !a.isLost && a.caste !== 'rainha');
+    const candidates = this.ants.filter((a) => !a.isLost && a.caste !== 'rainha' && a.pos.y > -0.25);
     if (candidates.length === 0) return;
     const chosen = candidates[Math.floor(Math.random() * candidates.length)];
     chosen.becomeLost(this.worldState, this.logEvent);
@@ -205,12 +209,14 @@ export class ColonyManager {
       pheromones: this.pheromones,
       predator: this.predator,
       ants: this.ants,
-      logEvent: this.logEvent
+      logEvent: this.logEvent,
+      archive: this.archive
     };
 
     for (let i = 0; i < this.ants.length; i++) {
       this.ants[i].update(dt, time, ctx);
     }
+    if (this.archive) this.archive.tick(dt);
 
     // Eggs slowly accumulate visually when thriving, while the 38 prepared ants
     // wait strictly for the observer's instruction to Mirá before entering!
