@@ -65,7 +65,7 @@ export class WorldState {
     const list = [];
     if (this.entranceBlock > 0.18) list.push({ type: 'block', text: 'Folha bloqueando o olheiro' });
     const colCount = Object.values(this.collapses).filter((v) => v > 0.12).length;
-    if (colCount > 0) list.push({ type: 'collapse', text: `${colCount} túnel(eis) desabado(s)` });
+    if (colCount > 0) list.push({ type: 'collapse', text: colCount === 1 ? '1 túnel desabado' : `${colCount} túneis desabados` });
     if (this.floodLevel > 0.45) list.push({ type: 'flood', text: 'Infiltração na drenagem' });
     if (this.moldLevel > 0.42) list.push({ type: 'mold', text: 'Bolor crescendo na fruta' });
     return list;

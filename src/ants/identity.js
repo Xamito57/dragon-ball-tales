@@ -9,10 +9,7 @@ const NAME_POOL = [
   'Graça', 'Sueli', 'Miriam', 'Edite', 'Célia', 'Rosana', 'Ilda', 'Nair',
   'Dalva', 'Beth', 'Zuleica', 'Elza', 'Iracema', 'Jurema', 'Silvia', 'Cássia',
   'Tereza', 'Socorro', 'Alzira', 'Marta', 'Rute', 'Lourdes', 'Regina', 'Sônia',
-  'Vanda', 'Cleide', 'Ivone', 'Dinalva', 'Leni', 'Odete', 'Norma', 'Zilda',
-  'Tião', 'Jurandir', 'Zeca', 'Bira', 'Tonho', 'Seu Jorge', 'Raimundo', 'Odair',
-  'Beto', 'Darci', 'Geraldo', 'Nilton', 'Arlindo', 'Osmar', 'Vandir', 'Chicão',
-  'Moacir', 'Reinaldo', 'Afonso', 'Dito', 'Cícero', 'Manoel', 'Sebastião', 'Nivaldo'
+  'Vanda', 'Cleide', 'Ivone', 'Dinalva', 'Leni', 'Odete', 'Norma', 'Zilda'
 ];
 
 // Cohesive single-species palette (Brazilian mahogany-copper colony):

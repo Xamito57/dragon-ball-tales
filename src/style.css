@@ -5,8 +5,8 @@
   --ink: #f3ece2;
   --ink-muted: #cdb69d;
   --ink-soft: #9f8974;
-  --surface: rgba(20, 14, 11, 0.92);
-  --surface-strong: rgba(16, 11, 9, 0.96);
+  --surface: rgba(18, 13, 10, 0.96);
+  --surface-strong: rgba(13, 9, 7, 0.98);
   --surface-hover: rgba(226, 179, 132, 0.14);
   --hairline: rgba(220, 178, 138, 0.22);
   --hairline-strong: rgba(220, 178, 138, 0.42);
@@ -120,6 +120,12 @@ body {
   text-shadow: 0 2px 8px rgba(0, 0, 0, 0.85);
 }
 
+.pulse-stats,
+.pulse-alert-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
 .pulse-sep { opacity: 0.4; }
 .pulse-alert { color: #ffb1a6; font-family: var(--font-body); font-weight: 500; }
 
@@ -537,7 +543,10 @@ body {
     display: none !important;
   }
 
-  .masthead-pulse { font-size: 0.69rem; }
+  .masthead-pulse { font-size: 0.69rem; flex-direction: column; align-items: flex-start; gap: 2px; }
+  .pulse-stats { display: inline-flex; flex-wrap: nowrap; align-items: center; gap: 6px; }
+  .pulse-alert-wrap { display: inline-flex; align-items: center; gap: 6px; }
+  .pulse-alert-sep { display: none; }
 
   .chronicle {
     left: 12px;
@@ -555,7 +564,7 @@ body {
     right: 0;
     bottom: 0;
     z-index: 22;
-    background: rgba(15, 10, 8, 0.96);
+    background: rgba(15, 10, 8, 0.98);
     border-top: 1px solid var(--hairline);
     padding: 4px 6px calc(6px + env(safe-area-inset-bottom));
     pointer-events: auto;
@@ -595,6 +604,7 @@ body {
     bottom: calc(58px + env(safe-area-inset-bottom));
     width: 100%;
     max-height: 58dvh;
+    background: rgba(15, 10, 8, 0.98);
     border-radius: 14px 14px 0 0;
     border-bottom: none;
     z-index: 24;
@@ -618,6 +628,9 @@ body {
   .follow-btn,
   .g-send {
     min-height: 44px;
+  }
+  .g-send {
+    min-width: 48px;
   }
 
   /* 16px input prevents iOS Safari auto-zoom on focus */

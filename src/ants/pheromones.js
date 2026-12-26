@@ -2,7 +2,24 @@
 // and live 3D glowing trail particle rendering for Natural, Pheromone, and Infrared lenses.
 
 import * as THREE from 'three';
-import { EDGES, NODES, evalTunnelCurve, getSurfaceY } from '../world/constants.js';
+import { EDGES, NODES, evalTunnelFloorPose, getSurfaceY } from '../world/constants.js';
+
+function createSoftDotTexture() {
+  const s = 32;
+  const c = document.createElement('canvas');
+  c.width = s;
+  c.height = s;
+  const ctx = c.getContext('2d');
+  const grad = ctx.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
+  grad.addColorStop(0.0, 'rgba(255,255,255,1)');
+  grad.addColorStop(0.38, 'rgba(255,255,255,0.65)');
+  grad.addColorStop(0.72, 'rgba(255,255,255,0.16)');
+  grad.addColorStop(1.0, 'rgba(255,255,255,0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, s, s);
+  const tex = new THREE.CanvasTexture(c);
+  return tex;
+}
 
 export class PheromoneField {
   constructor(scene) {
@@ -14,7 +31,7 @@ export class PheromoneField {
 
     this.mode = 'natural'; // 'natural' | 'pheromone' | 'infrared'
 
-    // Pre-allocate points along every edge for crisp real-time rendering
+    // Pre-allocate points seated smoothly along the exact walkable tunnel floor & surface routes
     const samplesPerEdge = 8;
     this.samples = [];
     for (const edge of EDGES) {
@@ -22,18 +39,18 @@ export class PheromoneField {
         const t = i / samplesPerEdge;
         let x, y, z;
         if (edge.tunnel) {
-          const p = evalTunnelCurve(edge, t);
+          const p = evalTunnelFloorPose(edge, t);
           x = p.x;
-          y = p.y - edge.r * 0.45;
-          z = p.z + 0.12;
+          y = p.y + (edge.surfaceEntry ? 0.0 : 0.08);
+          z = p.z + 0.04;
         } else {
           const na = NODES[edge.a];
           const nb = NODES[edge.b];
           x = na.x + (nb.x - na.x) * t;
           z = na.z + (nb.z - na.z) * t;
-          y = getSurfaceY(x, z) + 0.09;
+          y = getSurfaceY(x, z) + 0.07;
         }
-        this.samples.push({ edgeId: edge.id, x, y, z, jitter: (Math.random() - 0.5) * 0.16 });
+        this.samples.push({ edgeId: edge.id, x, y, z, jitter: (Math.random() - 0.5) * 0.1 });
       }
     }
 
@@ -50,11 +67,14 @@ export class PheromoneField {
     geo.setAttribute('position', new THREE.BufferAttribute(this.positions, 3));
     geo.setAttribute('color', new THREE.BufferAttribute(this.colors, 3));
 
+    this.dotTex = createSoftDotTexture();
     this.mat = new THREE.PointsMaterial({
-      size: 0.24,
+      size: 0.22,
+      map: this.dotTex,
       vertexColors: true,
       transparent: true,
-      opacity: 0.18,
+      opacity: 0.14,
+      alphaTest: 0.02,
       depthWrite: false,
       blending: THREE.AdditiveBlending
     });
@@ -66,13 +86,13 @@ export class PheromoneField {
   setMode(mode) {
     this.mode = mode;
     if (mode === 'pheromone') {
-      this.mat.size = 0.46;
-      this.mat.opacity = 0.88;
+      this.mat.size = 0.52;
+      this.mat.opacity = 0.82;
     } else if (mode === 'infrared') {
-      this.mat.size = 0.42;
-      this.mat.opacity = 0.72;
+      this.mat.size = 0.44;
+      this.mat.opacity = 0.68;
     } else {
-      this.mat.size = 0.2;
+      this.mat.size = 0.22;
       this.mat.opacity = 0.14;
     }
   }

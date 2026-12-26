@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import './style.css';
 
-import { CAMERA_PRESETS } from './world/constants.js';
+import { CAMERA_PRESETS, NODES } from './world/constants.js';
 import { buildTerrariumWorld } from './world/terrain.js';
 import { buildEnvironment } from './world/environment.js';
 import { WorldState } from './world/weather.js';
@@ -122,6 +122,9 @@ function selectAnt(id, focusCam = false) {
   } else if (!ant) {
     followSelected = false;
   }
+  if (ant && window.innerWidth < 768 && hud.closeSheet) {
+    hud.closeSheet();
+  }
   hud.renderInspector(ant, followSelected);
   hud.renderRoster(colony.ants, colony.preparedPool, selectedAntId);
 }
@@ -178,7 +181,8 @@ hud = createHUD(hudRoot, {
     hud.renderRoster(colony.ants, colony.preparedPool, selectedAntId);
     hud.renderGoddessReport(goddess.buildOmniscientReport(colony, worldState, predator, chronicle, archive), archive);
     if (inserted.length === 0) return 'Todas as 40 já estão ativas.';
-    return `Inseridas em ${targetChamber}: ${inserted.map((a) => a.name).join(', ')}.`;
+    const chLabel = NODES[targetChamber]?.shortLabel || targetChamber;
+    return `Inseridas em ${chLabel}: ${inserted.map((a) => a.name).join(', ')}.`;
   },
   onExportAntFile: (antId) => archive.exportFile(antId),
   onExportAllFiles: () => archive.exportAll(),

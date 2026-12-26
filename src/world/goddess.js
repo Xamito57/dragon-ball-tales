@@ -29,7 +29,7 @@ export class GoddessSystem {
       activeProblems.push(`${predator.species.name} (${Math.round(predator.hp)} HP)`);
     }
     const colIds = Object.keys(worldState.collapses);
-    if (colIds.length) activeProblems.push(`${colIds.length} túnel(eis) caído(s)`);
+    if (colIds.length) activeProblems.push(colIds.length === 1 ? '1 túnel caído' : `${colIds.length} túneis caídos`);
     if (worldState.entranceBlock > 0.2) activeProblems.push('folha no olheiro');
     if (worldState.floodLevel > 0.45) activeProblems.push(`infiltração ${Math.round(worldState.floodLevel * 100)}%`);
     if (worldState.moldLevel > 0.4) activeProblems.push('bolor na manga');

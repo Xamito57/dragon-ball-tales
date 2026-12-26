@@ -271,35 +271,39 @@ export function getChamberFloorY(chamber, x) {
   return chamber.y + chamber.floorOffset * curve * 0.92;
 }
 
+// Human-readable Portuguese label for any node ID (used in Mirá Arquivos and tunnel labels)
+export function formatNodeLabel(id) {
+  const n = NODES[id];
+  if (n?.shortLabel) return n.shortLabel;
+  if (n?.label) return n.label;
+  const map = {
+    J01: 'Corredor Leste',
+    J02: 'Curva do Berçário',
+    J03: 'Descida da Horta',
+    J04: 'Galeria Média',
+    J05: 'Alça Oeste',
+    J06: 'Passagem da Drenagem',
+    J07: 'Ramo Leste',
+    J08: 'Galeria Oeste',
+    J09: 'Abrigo Fundo',
+    J10: 'Gargalo Real',
+    J11: 'Poço do Respiro',
+    J12: 'Poço do Olheiro',
+    J13: 'Poço Oeste',
+    S_CROSSROAD: 'Encruzilhada',
+    S_PATROL_N: 'Patrulha Norte',
+    S_PREDATOR_GATE: 'Borda Leste'
+  };
+  return map[id] || id || 'Formigueiro';
+}
+
 // Human-readable Portuguese label for any tunnel/edge (no raw J12-C0 IDs in chronicle)
 export function formatEdgeLabel(edge) {
-  if (!edge) return 'principal';
+  if (!edge) return 'Principal';
   if (edge.id === 'S_MOUND_LIP__J12' || edge.id === 'J12__S_MOUND_LIP') return 'Poço do Olheiro';
   if (edge.id === 'S_EAST_LIP__J11' || edge.id === 'J11__S_EAST_LIP') return 'Poço do Respiro';
   if (edge.id === 'S_WEST_LIP__J13' || edge.id === 'J13__S_WEST_LIP') return 'Poço Oeste';
-  const pretty = (id) => {
-    const n = NODES[id];
-    if (!n) return 'túnel';
-    if (n.shortLabel) return n.shortLabel;
-    if (n.label) return n.label;
-    const map = {
-      J01: 'corredor leste',
-      J02: 'curva do berçário',
-      J03: 'descida da horta',
-      J04: 'galeria média',
-      J05: 'alça oeste',
-      J06: 'passagem da drenagem',
-      J07: 'ramo leste',
-      J08: 'poço oeste',
-      J09: 'abrigo fundo',
-      J10: 'gargalo real',
-      J11: 'poço do respiro',
-      J12: 'poço do olheiro',
-      J13: 'poço oeste'
-    };
-    return map[id] || 'galeria';
-  };
-  return `${pretty(edge.a)}–${pretty(edge.b)}`;
+  return `${formatNodeLabel(edge.a)}–${formatNodeLabel(edge.b)}`;
 }
 
 // Single source of truth for walkable tunnel floor position:

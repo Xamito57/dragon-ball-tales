@@ -2,7 +2,7 @@
 // Mirá omniscient Oráculo | Arquivos tabs (reading per-ant personal JSON context files),
 // and Impeccable + Stitch mobile-first bottom navigation dock + bottom sheets.
 
-import { CHAMBERS, NODES } from '../world/constants.js';
+import { CHAMBERS, NODES, formatNodeLabel } from '../world/constants.js';
 import { TASK_LABELS } from '../ants/brain.js';
 
 const ICONS = {
@@ -287,7 +287,7 @@ export function createHUD(root, callbacks) {
 
   const labelTargets = [
     ...CHAMBERS.map((c) => ({ id: c.id, text: c.shortLabel, x: c.x, y: c.y + 0.35, z: c.z + 0.7 })),
-    ...['S_MOUND_LIP', 'S_FOOD_FRUIT', 'S_APHIDS', 'S_DEW_POOL', 'S_MIDDEN'].map((id) => {
+    ...['S_MOUND_LIP', 'S_EAST_LIP', 'S_WEST_LIP', 'S_FOOD_FRUIT', 'S_APHIDS', 'S_DEW_POOL', 'S_MIDDEN'].map((id) => {
       const n = NODES[id];
       return { id, text: n.label, x: n.x, y: n.y + 0.85, z: n.z };
     })
@@ -300,8 +300,9 @@ export function createHUD(root, callbacks) {
     return { ...lt, el: div };
   });
 
-  function setSheet(name) {
-    openSheet = openSheet === name ? null : name;
+  function setSheet(name, forceCloseOnly = false) {
+    const next = forceCloseOnly ? null : (openSheet === name ? null : name);
+    openSheet = next;
     elCamSheet.classList.toggle('is-hidden', openSheet !== 'cam');
     elWorldPop.classList.toggle('is-hidden', openSheet !== 'world');
     elRosterDrawer.classList.toggle('is-hidden', openSheet !== 'roster');
@@ -312,6 +313,9 @@ export function createHUD(root, callbacks) {
     ['#btn-goddess', '#dock-goddess'].forEach((s) => root.querySelector(s)?.classList.toggle('is-active', openSheet === 'goddess'));
     root.querySelector('#dock-cam')?.classList.toggle('is-active', openSheet === 'cam');
 
+    if (openSheet && window.innerWidth < 768 && !elInspector.classList.contains('is-hidden')) {
+      callbacks.onSelectAnt(null, false);
+    }
     elInspector.classList.toggle('shifted-left', openSheet === 'roster' || openSheet === 'goddess');
     if (openSheet === 'goddess') renderGoddessMessages();
     if (openSheet) callbacks.onRequestRefresh();
@@ -618,10 +622,17 @@ export function createHUD(root, callbacks) {
   // GPU-only translate3d positioning + HTML caching + tiny speech vs thought bubbles!
   function updateProjectedLabels(camera, width, height, projectFn, ants, selectedId) {
     const isMob = width < 768;
-    const rightBlocked = !isMob && (openSheet === 'roster' || openSheet === 'goddess' || selectedId !== null);
-    const rightEdge = rightBlocked ? width - 380 : width - 24;
-    const topSafe = isMob ? 74 : 108;
-    const botSafe = isMob ? 92 : 120;
+    const inspOpen = !isMob && !elInspector.classList.contains('is-hidden');
+    const drawerOpen = !isMob && (openSheet === 'roster' || openSheet === 'goddess');
+    const rightBlocked = inspOpen || drawerOpen;
+    let rightEdge = drawerOpen ? width - 380 : width - 24;
+    if (inspOpen) {
+      const rect = elInspector.getBoundingClientRect();
+      if (rect.width > 0) rightEdge = Math.min(rightEdge, rect.left - 14);
+    }
+    const hasAlert = Boolean(elPulse.querySelector('.pulse-alert'));
+    const topSafe = isMob ? (hasAlert ? 104 : 84) : 108;
+    const botSafe = isMob ? 102 : 120;
 
     const inHudZone = (x, y) => {
       if (x < 40 || x > width - 40 || y < topSafe || y > height - botSafe) return true;
@@ -631,11 +642,11 @@ export function createHUD(root, callbacks) {
       return false;
     };
 
+    const placed = [];
     if (showLabels) {
-      const placed = [];
       labelEls.forEach((item) => {
         const res = projectFn(item.x, item.y, item.z, camera, width, height);
-        const hit = placed.some((pl) => Math.abs(pl.x - res.x) < 84 && Math.abs(pl.y - res.y) < 24);
+        const hit = placed.some((pl) => Math.abs(pl.x - res.x) < 88 && Math.abs(pl.y - res.y) < 24);
         if (!res.visible || inHudZone(res.x, res.y) || hit) {
           item.el.classList.add('is-hidden');
         } else {
@@ -657,15 +668,16 @@ export function createHUD(root, callbacks) {
       const res = projectFn(ant.pos.x, ant.pos.y + 0.78 * ant.identity.skin.scale, ant.pos.z, camera, width, height);
       if (!res.visible) continue;
 
-      let wx = Math.max(76, Math.min(rightBlocked ? rightEdge - 76 : width - 76, res.x));
-      let wy = Math.max(topSafe + 18, Math.min(height - botSafe, res.y));
+      let wx = Math.max(76, Math.min(rightBlocked ? rightEdge - 72 : width - 76, res.x));
+      let wy = Math.max(topSafe + 24, Math.min(height - botSafe, res.y));
 
-      for (let k = 0; k < 3; k++) {
-        const hit = placedB.some((pw) => Math.abs(pw.x - wx) < 132 && Math.abs(pw.y - wy) < 34);
-        if (!hit && !inHudZone(wx, wy)) break;
-        wy -= 36;
+      for (let k = 0; k < 4; k++) {
+        const hitB = placedB.some((pw) => Math.abs(pw.x - wx) < 132 && Math.abs(pw.y - wy) < 34);
+        const hitL = placed.some((pl) => Math.abs(pl.x - wx) < 104 && Math.abs(pl.y - wy) < 28);
+        if (!hitB && !hitL && !inHudZone(wx, wy)) break;
+        wy -= 34;
       }
-      if (wy < topSafe + 10) continue;
+      if (wy < topSafe + 16) continue;
 
       const bub = ant.getBubble();
       const html = `<span class="w-dot" style="background:${ant.identity.skin.markerColor}"></span>${bub.text}`;
@@ -714,6 +726,7 @@ export function createHUD(root, callbacks) {
     renderInspector,
     renderGoddessReport,
     openGoddess: () => setSheet('goddess'),
+    closeSheet: () => setSheet(null, true),
     updateHoverTag,
     updateProjectedLabels
   };
