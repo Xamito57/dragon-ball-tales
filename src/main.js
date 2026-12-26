@@ -103,6 +103,17 @@ let selectedAntId = null;
 let followSelected = false;
 
 function moveToPreset(presetId) {
+  if (presetId === 'royal') {
+    const queen = colony.ants.find((a) => a.caste === 'rainha');
+    if (queen) {
+      const zDist = isMobilePortrait() ? 20.5 : 13.8;
+      followSelected = false;
+      camGoalTarget = new THREE.Vector3(queen.pos.x, queen.pos.y + 0.15, queen.pos.z);
+      camGoalPos = new THREE.Vector3(queen.pos.x + 0.6, queen.pos.y + 0.85, queen.pos.z + zDist);
+      selectAnt(queen.id, false);
+      return;
+    }
+  }
   const p = getPresetPose(presetId);
   followSelected = false;
   camGoalPos = new THREE.Vector3(...p.pos);

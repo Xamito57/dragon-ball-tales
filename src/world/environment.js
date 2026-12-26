@@ -309,8 +309,8 @@ export function buildEnvironment(scene, terrarium) {
       mp.needsUpdate = true;
     }
 
-    // Rain streak physics
-    rainMat.opacity = Math.min(0.62, rain * 0.72);
+    // Rain streak physics (soft veil so surface fauna/mango/ants stay crisp!)
+    rainMat.opacity = Math.min(0.44, rain * 0.5);
     rainLines.visible = rain > 0.05;
     if (rainLines.visible) {
       const rp = rainGeo.attributes.position;

@@ -170,17 +170,17 @@ export function createCutawayTextures(width = 768, height = 420) {
   }
   ctx.restore();
 
-  // Scattered buried mica / terracotta chips & pebbles
-  for (let i = 0; i < 240; i++) {
+  // Fine natural mineral flecks, mica specks & tiny clay nodules (no blurry polka-dots!)
+  for (let i = 0; i < 320; i++) {
     const px = rand() * width;
-    const py = height * 0.15 + rand() * height * 0.82;
-    const rad = 1.2 + rand() * 3.8;
-    const isClay = rand() < 0.32;
+    const py = height * 0.14 + rand() * height * 0.84;
+    const rad = 0.7 + rand() * 1.6;
+    const isClay = rand() < 0.45;
     ctx.fillStyle = isClay
-      ? `rgba(176, 86, 56, ${0.35 + rand() * 0.35})`
-      : `rgba(196, 182, 160, ${0.25 + rand() * 0.35})`;
+      ? `rgba(164, 78, 48, ${0.22 + rand() * 0.25})`
+      : `rgba(196, 178, 152, ${0.14 + rand() * 0.2})`;
     ctx.beginPath();
-    ctx.ellipse(px, py, rad, rad * (0.55 + rand() * 0.4), rand() * Math.PI, 0, Math.PI * 2);
+    ctx.ellipse(px, py, rad, rad * (0.5 + rand() * 0.35), rand() * Math.PI, 0, Math.PI * 2);
     ctx.fill();
   }
 

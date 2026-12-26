@@ -39,7 +39,7 @@ export function buildTerrariumWorld(scene) {
   scene.add(worldGroup);
 
   const rand = mulberry32(1337);
-  const { colorTex, bumpTex, minY, maxY } = createCutawayTextures(512, 280);
+  const { colorTex, bumpTex, minY, maxY } = createCutawayTextures(768, 420);
   const surfaceTex = createSurfaceTexture();
   const sideTex = createSideSoilTexture();
   const glassTex = createGlassOverlayTexture();
@@ -383,8 +383,8 @@ export function buildTerrariumWorld(scene) {
     if (evalCutawaySDF(px, py) > -0.15) {
       dummy.position.set(0, -40, 0);
     } else {
-      dummy.position.set(px, py, WORLD.frontZ + 0.01);
-      dummy.scale.set(0.8 + rand() * 1.5, 0.55 + rand() * 0.9, 0.5 + rand() * 0.5);
+      dummy.position.set(px, py, WORLD.frontZ + 0.006);
+      dummy.scale.set(0.42 + rand() * 0.56, 0.34 + rand() * 0.44, 0.32 + rand() * 0.28);
       dummy.rotation.set(0, 0, rand() * Math.PI);
     }
     dummy.updateMatrix();
@@ -502,11 +502,12 @@ export function buildTerrariumWorld(scene) {
       const idx = [];
       const hw = 0.18;
       for (let s = 0; s <= steps; s++) {
-        const u = s / steps;
+        const u = -0.08 + (s / steps) * 1.1;
         const cx = pt.x + (fx - pt.x) * u;
         const cy = pt.y + (fy - pt.y) * u;
         const cz = Math.min(pt.z - 0.04, getExactCavityZ(cx, cy) + 0.12);
-        const zBack = cz + (ch.z - 0.08 - cz) * u;
+        const clampU = Math.max(0, Math.min(1, u));
+        const zBack = cz + (ch.z - 0.08 - cz) * clampU;
         verts.push(cx - hw, cy, zBack, cx + hw, cy, zBack);
         if (s < steps) {
           const a = s * 2;
@@ -756,6 +757,35 @@ export function buildTerrariumWorld(scene) {
     wasteMeshes.push(wm);
   }
   worldGroup.add(middenGroup);
+
+  // Subtle lived-in micro-props in C4 (Câmara Real), C6 (Descarte), and C7 (Abrigo)
+  const royalCh = CHAMBERS.find((c) => c.id === 'C4');
+  const royalStoneMat = new THREE.MeshStandardMaterial({ color: 0xc89a6f, roughness: 0.78 });
+  for (let i = 0; i < 6; i++) {
+    const rx = royalCh.x + (i - 2.5) * 0.52 + (rand() - 0.5) * 0.14;
+    const st = new THREE.Mesh(new THREE.DodecahedronGeometry(0.14 + rand() * 0.08, 0), royalStoneMat);
+    st.position.set(rx, getChamberFloorY(royalCh, rx) + 0.03, royalCh.z - 0.34 - (rand() * 0.14));
+    st.scale.set(1.4, 0.45, 0.9);
+    worldGroup.add(st);
+  }
+
+  const wasteCh = CHAMBERS.find((c) => c.id === 'C6');
+  for (let i = 0; i < 5; i++) {
+    const wx = wasteCh.x + (rand() - 0.5) * 1.4;
+    const cr = new THREE.Mesh(new THREE.DodecahedronGeometry(0.1 + rand() * 0.06, 0), wasteMat);
+    cr.position.set(wx, getChamberFloorY(wasteCh, wx) + 0.04, wasteCh.z - 0.28);
+    worldGroup.add(cr);
+  }
+
+  const refugeCh = CHAMBERS.find((c) => c.id === 'C7');
+  const mossBedMat = new THREE.MeshStandardMaterial({ color: 0x5c6848, roughness: 0.96 });
+  for (let i = 0; i < 4; i++) {
+    const mx = refugeCh.x + (i - 1.5) * 0.56;
+    const mb = new THREE.Mesh(new THREE.DodecahedronGeometry(0.2 + rand() * 0.08, 0), mossBedMat);
+    mb.position.set(mx, getChamberFloorY(refugeCh, mx) + 0.03, refugeCh.z - 0.32);
+    mb.scale.set(1.3, 0.36, 0.85);
+    worldGroup.add(mb);
+  }
 
   // 6g. Rising floodwater sculpted strictly inside Poço de Drenagem (C5) bowl & Surface Dew Puddle
   const sumpChamber = CHAMBERS.find((c) => c.id === 'C5');
