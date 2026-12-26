@@ -91,6 +91,11 @@ function findPath(startId, goalId, worldState, pheromones, ant) {
         cost += (1.3 - ant.identity.personality.coragem) * 9 * alarm;
       }
 
+      const wear = worldState.pathWear?.[edge.id] || 0;
+      if (wear > 0.05) {
+        cost *= 1 - wear * 0.15;
+      }
+
       const tentative = (gScore[curr] ?? Infinity) + cost;
       if (tentative < (gScore[to] ?? Infinity)) {
         cameFrom[to] = curr;
@@ -943,7 +948,10 @@ export class AntAgent {
       const carrySlow = this.carrying ? Math.max(0.58, 0.72 + (this.strength / 420)) : 1.0;
       const baseSpeed = (this.caste === 'rainha' ? 1.15 : meta.speed) * paceMult * carrySlow * (this.hp < 50 ? 0.72 : 1.0);
       const rainSlow = !this.activeEdge.tunnel ? 1 - worldState.rainIntensity * 0.25 : 1.0;
-      const moveSpeed = baseSpeed * rainSlow;
+      const trailWear = worldState.pathWear?.[this.activeEdge.id] || 0;
+      const trailBoost = 1 + trailWear * 0.14;
+      const debrisSlow = (worldState.chamberDebris?.[this.edgeFrom] || 0) > 0.2 && this.edgeT < 0.25 ? 0.78 : 1.0;
+      const moveSpeed = baseSpeed * rainSlow * trailBoost * debrisSlow;
 
       this.edgeT += (moveSpeed / len) * dt;
       this.speed = moveSpeed;
@@ -1061,6 +1069,8 @@ export class AntAgent {
         this.pos.x += (tx - this.pos.x) * dt * 1.4;
         this.pos.z += (tz - this.pos.z) * dt * 1.4;
         if (node.kind === 'surface') {
+          this.pos.x = Math.max(-15.4, Math.min(15.4, this.pos.x));
+          this.pos.z = Math.max(-8.0, Math.min(4.85, this.pos.z));
           this.pos.y = getSurfaceY(this.pos.x, this.pos.z) + 0.03;
         } else if (node.kind === 'chamber') {
           this.pos.y = getChamberFloorY(node, this.pos.x) + 0.03;

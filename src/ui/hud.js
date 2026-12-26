@@ -139,6 +139,7 @@ export function createHUD(root, callbacks) {
         <div class="ws-item"><span>Ovos</span><strong id="ws-brood">3</strong></div>
         <div class="ws-item"><span>Água</span><strong id="ws-flood">10%</strong></div>
       </div>
+      <div class="world-terrain-line" id="ws-terrain">Solo intacto</div>
       <div class="event-actions">
         <button class="event-btn" data-ev="rain">${ICONS.rain}<span>Chuva</span></button>
         <button class="event-btn" data-ev="collapse">${ICONS.rock}<span>Desabamento</span></button>
@@ -478,6 +479,10 @@ export function createHUD(root, callbacks) {
     root.querySelector('#ws-fungus').textContent = `${Math.round(worldState.fungusHealth)}%`;
     root.querySelector('#ws-brood').textContent = summary.brood;
     root.querySelector('#ws-flood').textContent = `${Math.round(worldState.floodLevel * 100)}%`;
+    const elTerrain = root.querySelector('#ws-terrain');
+    if (elTerrain && worldState.getTerrainSummary) {
+      elTerrain.textContent = `Terreno: ${worldState.getTerrainSummary(true)}`;
+    }
   }
 
   function renderChronicle(events) {
