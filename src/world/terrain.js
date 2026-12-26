@@ -8,8 +8,8 @@ import {
   NODES,
   EDGES,
   getSurfaceY,
+  getChamberFloorY,
   evalCutawaySDF,
-  evalTunnelCurve,
   evalTunnelFloorPose
 } from './constants.js';
 import {
@@ -409,17 +409,9 @@ export function buildTerrariumWorld(scene) {
   });
 
   // Coherent walkable clay floor shelves carved seamlessly inside chambers & every tunnel!
-  const shelfMat = new THREE.MeshStandardMaterial({ color: 0xa66b46, roughness: 0.94 });
-  const shaftTrackMat = new THREE.MeshStandardMaterial({ color: 0x8d5536, roughness: 0.95 });
-  for (const ch of CHAMBERS) {
-    const ledge = new THREE.Mesh(
-      new THREE.BoxGeometry(ch.rx * 1.56, 0.14, 1.08),
-      shelfMat
-    );
-    ledge.position.set(ch.x, ch.y + ch.floorOffset * 0.94 - 0.07, ch.z);
-    ledge.receiveShadow = true;
-    worldGroup.add(ledge);
-  }
+  const shelfMat = new THREE.MeshStandardMaterial({ color: 0xa66b46, roughness: 0.94, side: THREE.DoubleSide });
+  const shaftTrackMat = new THREE.MeshStandardMaterial({ color: 0x8d5536, roughness: 0.95, side: THREE.DoubleSide });
+  const ledgeRimMat = new THREE.MeshStandardMaterial({ color: 0x7b472b, roughness: 0.96, side: THREE.DoubleSide });
 
   // Exact world-space flat ribbon builder (zero scale distortion — aligns pixel-for-pixel with ant feet!)
   const makeRibbon = (pts, halfWidth, mat) => {
@@ -441,8 +433,34 @@ export function buildTerrariumWorld(scene) {
     m.receiveShadow = true;
     return m;
   };
-  shelfMat.side = THREE.DoubleSide;
-  shaftTrackMat.side = THREE.DoubleSide;
+
+  // Build curved chamber floor ribbons + thin front skirt matching getChamberFloorY exactly
+  for (const ch of CHAMBERS) {
+    const pts = [];
+    const skirtVerts = [];
+    const skirtIdx = [];
+    const steps = 12;
+    const hw = 0.54;
+    for (let i = 0; i <= steps; i++) {
+      const frac = -0.84 + (i / steps) * 1.68;
+      const fx = ch.x + frac * ch.rx;
+      const fy = getChamberFloorY(ch, fx);
+      pts.push({ x: fx, y: fy, z: ch.z });
+      skirtVerts.push(fx, fy, ch.z + hw, fx, fy - 0.14, ch.z + hw);
+      if (i < steps) {
+        const a = i * 2;
+        skirtIdx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+      }
+    }
+    worldGroup.add(makeRibbon(pts, hw, shelfMat));
+    const sg = new THREE.BufferGeometry();
+    sg.setAttribute('position', new THREE.Float32BufferAttribute(skirtVerts, 3));
+    sg.setIndex(skirtIdx);
+    sg.computeVertexNormals();
+    const skirt = new THREE.Mesh(sg, ledgeRimMat);
+    skirt.receiveShadow = true;
+    worldGroup.add(skirt);
+  }
 
   for (const edge of EDGES) {
     if (edge.tunnel) {
@@ -638,7 +656,7 @@ export function buildTerrariumWorld(scene) {
   puddleMesh.scale.set(1.2, 1, 0.86);
   worldGroup.add(puddleMesh);
 
-  // 6h. Tunnel Collapse Full-Section Earth Seals (clearly shows blocked / impassable tunnels!)
+  // 6h. Tunnel Collapse Full-Section Earth Seals (oriented across tunnel throat so blocks read clearly!)
   const rubbleMap = new Map();
   const rubbleMat = new THREE.MeshStandardMaterial({ color: 0x4b2416, roughness: 0.98 });
   const rubbleRimMat = new THREE.MeshStandardMaterial({ color: 0xb85c38, roughness: 0.94 });
@@ -654,18 +672,28 @@ export function buildTerrariumWorld(scene) {
     if (!group) {
       const edge = EDGES.find((e) => e.id === edgeId);
       if (!edge) return;
-      const mid = evalTunnelCurve(edge, 0.5);
+      const liftY = edge.surfaceEntry ? 0.0 : edge.r * 0.65;
+      const p0 = evalTunnelFloorPose(edge, 0.44);
+      const mid = evalTunnelFloorPose(edge, 0.5);
+      const p1 = evalTunnelFloorPose(edge, 0.56);
+      const tx = p1.x - p0.x;
+      const ty = p1.y - p0.y;
+      const tLen = Math.hypot(tx, ty) || 1;
+      const nx = -ty / tLen;
+      const ny = tx / tLen;
       group = new THREE.Group();
-      group.position.set(mid.x, mid.y, mid.z + 0.18);
+      group.position.set(mid.x, mid.y + liftY, mid.z + 0.16);
       for (let i = 0; i < 10; i++) {
+        const span = ((i / 9) - 0.5) * (edge.r + 0.14) * 1.95;
+        const jitterT = Math.sin(i * 1.9) * 0.22;
         const clod = new THREE.Mesh(
-          new THREE.DodecahedronGeometry(0.24 + (i % 3) * 0.08, 0),
+          new THREE.DodecahedronGeometry(0.26 + (i % 3) * 0.08, 0),
           i % 3 === 0 ? rubbleRimMat : rubbleMat
         );
         clod.position.set(
-          Math.sin(i * 1.7) * 0.34,
-          ((i / 9) - 0.5) * edge.r * 1.55,
-          Math.cos(i * 2.1) * 0.22
+          nx * span + (tx / tLen) * jitterT,
+          ny * span + (ty / tLen) * jitterT,
+          Math.cos(i * 2.1) * 0.2
         );
         group.add(clod);
       }
@@ -677,16 +705,17 @@ export function buildTerrariumWorld(scene) {
     });
   }
 
-  // 6i. Fallen Leaf Obstacle blocking main entrance when wind blows
+  // 6i. Fallen Leaf Obstacle centered squarely over main entrance when wind blows
   const leafObsMat = new THREE.MeshStandardMaterial({
     color: 0x8d5b32,
     roughness: 0.78,
     side: THREE.DoubleSide
   });
   const obsGeo = new THREE.ShapeGeometry(leafShape);
+  obsGeo.translate(-0.45, 0.015, 0);
   obsGeo.rotateX(-Math.PI / 2);
   const entranceObstacle = new THREE.Mesh(obsGeo, leafObsMat);
-  entranceObstacle.scale.set(1.9, 1, 2.2);
+  entranceObstacle.scale.set(2.05, 1, 2.35);
   entranceObstacle.visible = false;
   worldGroup.add(entranceObstacle);
 
@@ -756,13 +785,13 @@ export function buildTerrariumWorld(scene) {
     puddleMesh.scale.set(1.2 * pScale, 1, 0.86 * pScale);
     puddleMesh.visible = state.puddleLevel > 0.05;
 
-    // Entrance obstacle (wind-blown leaf centered squarely over S_MOUND_LIP when blocked)
+    // Entrance obstacle (centered directly over S_MOUND_LIP aperture when blocked)
     const obs = state.entranceBlock;
     entranceObstacle.visible = obs > 0.02;
     if (entranceObstacle.visible) {
       const lip = NODES.S_MOUND_LIP;
-      const slide = (1 - obs) * 1.85;
-      entranceObstacle.position.set(lip.x - 0.35 - slide, lip.y + 0.1, lip.z + 0.04);
+      const slide = (1 - obs) * 1.95;
+      entranceObstacle.position.set(lip.x - slide, lip.y + 0.12, lip.z);
       entranceObstacle.rotation.y = 0.22 + slide * 0.55;
     }
 

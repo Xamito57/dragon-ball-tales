@@ -3,6 +3,8 @@
 // pure omniscient observer accessible via the Mirá HUD panel, reading every ant's
 // personal archive file and silently inserting prepared ants only when requested.
 
+import { NODES } from './constants.js';
+
 export class GoddessSystem {
   constructor() {
     this.visible = false;
@@ -147,7 +149,8 @@ export class GoddessSystem {
       if (inserted.length === 0) return 'Todas as 40 já estão ativas.';
       const names = inserted.slice(0, 6).map((a) => a.name).join(', ');
       const extra = inserted.length > 6 ? ` +${inserted.length - 6}` : '';
-      return `Inseridas em ${targetChamber}: ${names}${extra}.`;
+      const chLabel = NODES[targetChamber]?.shortLabel || targetChamber;
+      return `Inseridas em ${chLabel}: ${names}${extra}.`;
     }
 
     // Check if the observer is asking about a specific ant's archive file!

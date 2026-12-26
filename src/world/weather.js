@@ -1,7 +1,7 @@
 // Autonomous day-night cycle, Brazilian weather phases, ecology regeneration,
 // and emergent everyday crises (tunnel collapses, seepage floods, wind leaf blockages, food mold).
 
-import { EDGES } from './constants.js';
+import { EDGES, formatEdgeLabel } from './constants.js';
 
 export const WEATHER_LABELS = {
   sun: 'Sol aberto',
@@ -85,7 +85,7 @@ export class WorldState {
     const edge = edgeId ? candidates.find((e) => e.id === edgeId) : candidates[Math.floor(Math.random() * candidates.length)];
     if (!edge) return null;
     this.collapses[edge.id] = 0.92;
-    this.logEvent(`Desabamento de terra no túnel ${edge.a}–${edge.b}. Escavadoras acionadas.`, 'collapse', { edgeId: edge.id });
+    this.logEvent(`Desabamento no túnel ${formatEdgeLabel(edge)}.`, 'collapse', { edgeId: edge.id });
     return edge;
   }
 

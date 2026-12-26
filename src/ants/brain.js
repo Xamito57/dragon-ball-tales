@@ -10,6 +10,7 @@ import {
   ADJACENCY,
   EDGE_MAP,
   evalTunnelFloorPose,
+  formatEdgeLabel,
   getChamberFloorY,
   getExactCavityZ,
   getSurfaceY
@@ -839,6 +840,8 @@ export class AntAgent {
       // Physically stop right in front of collapse rubble instead of walking through rocks!
       const colSev = worldState.collapses[this.activeEdge.id] || 0;
       if (colSev > 0.15 && this.edgeT >= 0.34) {
+        const origin = this.edgeFrom;
+        const blocked = this.edgeTo;
         if (this.task === 'EXCAVATE' && !this.carrying) {
           worldState.collapses[this.activeEdge.id] = Math.max(0, colSev - 0.36);
           this.carrying = 'clay';
@@ -846,20 +849,27 @@ export class AntAgent {
           this.bubbleKind = 'thought';
           this.bubbleText = 'Barro fora';
           if (worldState.collapses[this.activeEdge.id] <= 0.08) {
+            const label = formatEdgeLabel(this.activeEdge);
             delete worldState.collapses[this.activeEdge.id];
-            logEvent(`${this.name} reabriu o túnel.`, 'repair', { antId: this.id });
+            logEvent(`${this.name} reabriu o túnel ${label}.`, 'repair', { antId: this.id });
           }
-          // Turn around cleanly back toward the origin node
-          const prevOrigin = this.edgeFrom;
-          this.edgeFrom = this.edgeTo;
-          this.edgeTo = prevOrigin;
-          this.edgeT = 1 - 0.34;
-          this.setRoute('S_MOUND_LIP', worldState, pheromones);
+          // Turn around cleanly from the exact rubble face back toward origin, then onto S_MOUND_LIP
+          const tailPath = findPath(origin, 'S_MOUND_LIP', worldState, pheromones, this);
+          this.targetNodeId = 'S_MOUND_LIP';
+          this.path = [blocked, ...tailPath];
+          this.edgeFrom = blocked;
+          this.edgeTo = origin;
+          this.edgeT = 1 - Math.min(0.66, this.edgeT);
         } else {
-          // Turn back if path collapsed mid-walk
-          this.edgeT = 0.3;
-          this.activeEdge = null;
-          this.deliberateNextChoice(ctx);
+          // Turn back smoothly to origin before choosing a detour (zero teleport)
+          this.targetNodeId = origin;
+          this.path = [blocked, origin];
+          this.edgeFrom = blocked;
+          this.edgeTo = origin;
+          this.edgeT = 1 - Math.min(0.66, this.edgeT);
+          this.bubbleKind = 'thought';
+          this.bubbleText = 'Bloqueado!';
+          this.whisperTimer = 3.2;
         }
         this.syncMesh(dt, time);
         return;
@@ -883,9 +893,9 @@ export class AntAgent {
 
       if (this.activeEdge.tunnel) {
         const pt = evalTunnelFloorPose(this.activeEdge, curveT);
-        // Clamp Z strictly in front of curved soil wall so ants never clip inside clay!
+        // Clamp Z strictly inside curved soil cavity AND on top of the floor ribbon!
         const wallZ = getExactCavityZ(pt.x, pt.y);
-        const safeZ = Math.max(wallZ + 0.22, Math.min(4.78, pt.z + this.laneOffset * 0.35));
+        const safeZ = Math.max(wallZ + 0.22, Math.min(4.62, pt.z + this.laneOffset * 0.35));
         this.pos.set(pt.x, pt.y + 0.03, safeZ);
       } else {
         const x = na.x + (nb.x - na.x) * clampedT + this.laneOffset * 0.55;
@@ -1015,8 +1025,9 @@ export class AntAgent {
         this.carrying = 'clay';
         this.tasksCompleted += 1;
         if (worldState.collapses[this.targetEdgeId] <= 0.08) {
+          const label = formatEdgeLabel(EDGE_MAP[this.targetEdgeId]);
           delete worldState.collapses[this.targetEdgeId];
-          logEvent(`${this.name} reabriu o túnel ${this.targetEdgeId.replace('__', '–')} sozinha.`, 'repair', { antId: this.id });
+          logEvent(`${this.name} reabriu o túnel ${label} sozinha.`, 'repair', { antId: this.id });
         }
         this.setRoute('S_MOUND_LIP', worldState, pheromones);
         this.thought = 'Um torrão a menos obstruindo nosso caminho.';

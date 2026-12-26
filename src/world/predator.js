@@ -23,7 +23,6 @@ export class PredatorSystem {
     this.target = new THREE.Vector3();
     this.phase = 'approach'; // 'approach' | 'prowl' | 'retreat'
     this.timer = 0;
-    this.nextSpawn = 44;
 
     this.group = new THREE.Group();
     this.group.visible = false;
@@ -32,6 +31,13 @@ export class PredatorSystem {
   }
 
   buildMesh(spec) {
+    this.group.traverse((obj) => {
+      if (obj.isMesh) {
+        obj.geometry?.dispose();
+        if (Array.isArray(obj.material)) obj.material.forEach((m) => m?.dispose());
+        else obj.material?.dispose();
+      }
+    });
     while (this.group.children.length > 0) {
       this.group.remove(this.group.children[0]);
     }
@@ -117,20 +123,13 @@ export class PredatorSystem {
     if (this.hp <= 22 && this.phase !== 'retreat') {
       this.phase = 'retreat';
       const gate = NODES.S_PREDATOR_GATE;
-      this.target.set(gate.x + 2.0, getSurfaceY(gate.x + 2.0, gate.z), gate.z);
+      this.target.set(gate.x + 1.6, getSurfaceY(gate.x + 1.6, gate.z), gate.z);
       this.logEvent(`${this.species.name} recuou após a investida de ${attackerName}!`, 'victory');
     }
   }
 
   update(dt, time) {
-    if (!this.active) {
-      this.nextSpawn -= dt;
-      if (this.nextSpawn <= 0) {
-        this.spawn();
-        this.nextSpawn = 75 + Math.random() * 45;
-      }
-      return;
-    }
+    if (!this.active) return;
 
     this.timer -= dt;
     if (this.timer <= 0 && this.phase !== 'retreat') {

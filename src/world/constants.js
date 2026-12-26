@@ -271,17 +271,47 @@ export function getChamberFloorY(chamber, x) {
   return chamber.y + chamber.floorOffset * curve * 0.92;
 }
 
-// Single source of truth for walkable tunnel floor position & tangent connecting endpoint walkYs smoothly!
+// Human-readable Portuguese label for any tunnel/edge (no raw J12-C0 IDs in chronicle)
+export function formatEdgeLabel(edge) {
+  if (!edge) return 'principal';
+  if (edge.id === 'S_MOUND_LIP__J12' || edge.id === 'J12__S_MOUND_LIP') return 'Poço do Olheiro';
+  if (edge.id === 'S_EAST_LIP__J11' || edge.id === 'J11__S_EAST_LIP') return 'Poço do Respiro';
+  if (edge.id === 'S_WEST_LIP__J13' || edge.id === 'J13__S_WEST_LIP') return 'Poço Oeste';
+  const pretty = (id) => {
+    const n = NODES[id];
+    if (!n) return 'túnel';
+    if (n.shortLabel) return n.shortLabel;
+    if (n.label) return n.label;
+    const map = {
+      J01: 'corredor leste',
+      J02: 'curva do berçário',
+      J03: 'descida da horta',
+      J04: 'galeria média',
+      J05: 'alça oeste',
+      J06: 'passagem da drenagem',
+      J07: 'ramo leste',
+      J08: 'poço oeste',
+      J09: 'abrigo fundo',
+      J10: 'gargalo real',
+      J11: 'poço do respiro',
+      J12: 'poço do olheiro',
+      J13: 'poço oeste'
+    };
+    return map[id] || 'galeria';
+  };
+  return `${pretty(edge.a)}–${pretty(edge.b)}`;
+}
+
+// Single source of truth for walkable tunnel floor position:
+// strictly continuous across every surface lip, vertical shaft, junction, and chamber floor!
 export function evalTunnelFloorPose(edge, t) {
   const na = NODES[edge.a];
   const nb = NODES[edge.b];
   const c = evalTunnelCurve(edge, t);
-  const d0 = na.kind === 'surface' ? 0 : na.kind === 'chamber' ? na.floorOffset * 0.92 : -edge.r * 0.62;
-  const d1 = nb.kind === 'surface' ? 0 : nb.kind === 'chamber' ? nb.floorOffset * 0.92 : -edge.r * 0.62;
-  const drop = d0 + (d1 - d0) * t;
-  // Slight downward sag in the middle of horizontal tunnels, zero for vertical shafts
-  const isVertical = edge.surfaceEntry;
-  const y = isVertical ? c.y : c.y + drop;
+  const dropAt = (n) => (n.kind === 'chamber' ? n.floorOffset * 0.92 : (n.walkY - n.y));
+  const d0 = dropAt(na);
+  const d1 = dropAt(nb);
+  const y = c.y + d0 + (d1 - d0) * t;
   const z = Math.min(WORLD.frontZ - 0.58, Math.max(WORLD.frontZ - 1.4, c.z));
   return { x: c.x, y, z };
 }
@@ -320,27 +350,34 @@ export function evalCutawaySDF(x, y) {
     d = smin(d, dist + wobble, 0.55);
   }
 
-  // Carved tunnels (sample quadratic Bezier segments)
+  // Carved tunnels aligned directly above the exact walkable floor pose (guarantees clean headroom!)
   for (const edge of EDGES) {
     if (!edge.tunnel) continue;
     const steps = 10;
+    const liftY = edge.surfaceEntry ? 0.0 : edge.r * 0.65;
+    const carveR = edge.surfaceEntry ? edge.r + 0.06 : edge.r + 0.14;
     let best = -999;
-    let prev = evalTunnelCurve(edge, 0);
+    let fp = evalTunnelFloorPose(edge, 0);
+    let prevX = fp.x;
+    let prevY = fp.y + liftY;
     for (let i = 1; i <= steps; i++) {
-      const curr = evalTunnelCurve(edge, i / steps);
-      const vx = curr.x - prev.x;
-      const vy = curr.y - prev.y;
-      const wx = x - prev.x;
-      const wy = y - prev.y;
+      const fn = evalTunnelFloorPose(edge, i / steps);
+      const currX = fn.x;
+      const currY = fn.y + liftY;
+      const vx = currX - prevX;
+      const vy = currY - prevY;
+      const wx = x - prevX;
+      const wy = y - prevY;
       const segLen2 = vx * vx + vy * vy + 1e-6;
       const t = Math.max(0, Math.min(1, (wx * vx + wy * vy) / segLen2));
-      const px = prev.x + t * vx;
-      const py = prev.y + t * vy;
-      const dist = edge.r - Math.hypot(x - px, y - py);
+      const px = prevX + t * vx;
+      const py = prevY + t * vy;
+      const dist = carveR - Math.hypot(x - px, y - py);
       if (dist > best) best = dist;
-      prev = curr;
+      prevX = currX;
+      prevY = currY;
     }
-    d = smin(d, best + wobble * 0.58, 0.34);
+    d = smin(d, best + wobble * 0.52, 0.34);
   }
 
   return d;

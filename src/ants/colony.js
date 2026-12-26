@@ -162,9 +162,14 @@ export class ColonyManager {
 
     this.antGroup.add(mesh.root);
     this.ants.push(ant);
+    if (this.archive) {
+      this.archive.append(ant, 'pensamento', ant.thought, this.worldState, startNode);
+      this.archive.append(ant, 'decisao', ant.decision, this.worldState, startNode);
+    }
+    const chLabel = CHAMBERS.find((c) => c.id === startNode)?.shortLabel || startNode;
     this.logEvent(
       wovenByGoddess
-        ? `${ant.name} (${ant.identity.casteLabel}) passou a integrar a câmara ${startNode}${contextReason ? '' : ''}.`
+        ? `${ant.name} (${ant.identity.casteLabel}) chegou em ${chLabel}${contextReason ? '' : ''}.`
         : `${ant.name} (${ant.identity.casteLabel}) despertou (${this.ants.length}/40).`,
       'birth',
       { antId: ant.id }
