@@ -352,7 +352,7 @@ export function buildTerrariumWorld(scene) {
   worldGroup.add(potMesh);
 
   // Embedded clay shard & river pebbles scattered in cutaway cross-section & mound
-  const pelletMat = new THREE.MeshStandardMaterial({ color: 0xaa4f33, roughness: 0.95 });
+  const pelletMat = new THREE.MeshStandardMaterial({ color: 0x6b3826, roughness: 0.96 });
   const quartzMat = new THREE.MeshStandardMaterial({ color: 0xcfc2ae, roughness: 0.72, metalness: 0.05 });
   const pelletGeo = new THREE.DodecahedronGeometry(0.11, 0);
   const pelletInst = new THREE.InstancedMesh(pelletGeo, pelletMat, 140);
@@ -394,7 +394,7 @@ export function buildTerrariumWorld(scene) {
 
   // Mound mouth dark recessed aperture rings + sculpted clay portal collars aligned flush to local slope!
   const darkHoleMat = new THREE.MeshBasicMaterial({ color: 0x140b07 });
-  const collarMat = new THREE.MeshStandardMaterial({ color: 0x9b462d, roughness: 0.92 });
+  const collarMat = new THREE.MeshStandardMaterial({ color: 0x783924, roughness: 0.94 });
   const entranceQuats = {};
   const entranceCollars = {};
   ['S_MOUND_LIP', 'S_EAST_LIP', 'S_WEST_LIP'].forEach((id, idx) => {
@@ -415,7 +415,7 @@ export function buildTerrariumWorld(scene) {
     hole.position.y = 0.012;
     portal.add(hole);
 
-    const collar = new THREE.Mesh(new THREE.TorusGeometry(r, 0.125, 8, 18), collarMat);
+    const collar = new THREE.Mesh(new THREE.TorusGeometry(r, 0.125, 8, 18), collarMat.clone());
     collar.rotation.x = Math.PI / 2;
     collar.position.y = 0.025;
     portal.add(collar);
@@ -938,7 +938,7 @@ export function buildTerrariumWorld(scene) {
   }
 
   // 6i-3. Real excavated clay piles accumulating around each entrance as ants clear collapses & debris
-  const freshClayMat = new THREE.MeshStandardMaterial({ color: 0xc95e3a, roughness: 0.94 });
+  const freshClayMat = new THREE.MeshStandardMaterial({ color: 0xe07846, roughness: 0.9 });
   const moundDeposits = {};
   ['S_MOUND_LIP', 'S_EAST_LIP', 'S_WEST_LIP'].forEach((id) => {
     const n = NODES[id];
@@ -949,10 +949,11 @@ export function buildTerrariumWorld(scene) {
       const rad = baseR + Math.floor(i / 8) * 0.36 + rand() * 0.22;
       const px = n.x + Math.cos(ang) * rad;
       const pz = Math.min(WORLD.frontZ - 0.14, n.z + Math.sin(ang) * rad * 0.65);
-      const clod = new THREE.Mesh(new THREE.DodecahedronGeometry(0.11 + rand() * 0.05, 0), freshClayMat);
-      clod.position.set(px, getSurfaceY(px, pz) + 0.06, pz);
-      clod.scale.set(1.25, 0.68 + rand() * 0.35, 1.1);
+      const clod = new THREE.Mesh(new THREE.DodecahedronGeometry(0.135 + rand() * 0.05, 0), freshClayMat);
+      clod.position.set(px, getSurfaceY(px, pz) + 0.07, pz);
+      clod.scale.set(1.25, 0.72 + rand() * 0.35, 1.1);
       clod.rotation.set(rand() * 3, rand() * 3, rand() * 3);
+      clod.castShadow = true;
       clod.visible = false;
       worldGroup.add(clod);
       list.push(clod);
@@ -1014,6 +1015,8 @@ export function buildTerrariumWorld(scene) {
   const cWornTrail = new THREE.Color(0xc98b5b);
   const cClearWater = new THREE.Color(0x35798e);
   const cMuddyWater = new THREE.Color(0x6c5838);
+  const cOldCollar = new THREE.Color(0x783924);
+  const cFreshCollar = new THREE.Color(0xe07846);
 
   // Update visual props based on live simulation state
   function updateEcology(state, time) {
@@ -1101,6 +1104,7 @@ export function buildTerrariumWorld(scene) {
         if (collar) {
           const boost = Math.min(0.42, count * 0.035);
           collar.scale.set(1 + boost * 0.35, 1 + boost * 0.35, 1 + boost * 1.8);
+          collar.material.color.copy(cOldCollar).lerp(cFreshCollar, Math.min(1, count / 10));
         }
       });
     }
