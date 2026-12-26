@@ -26,7 +26,7 @@ export class GoddessSystem {
     const activeProblems = [];
 
     if (predator.active && predator.phase !== 'retreat') {
-      activeProblems.push(`${predator.species.name} (${Math.round(predator.hp)} HP)`);
+      activeProblems.push(`${predator.species.name} (${Math.round(predator.hp)} vida)`);
     }
     const colIds = Object.keys(worldState.collapses);
     if (colIds.length) activeProblems.push(colIds.length === 1 ? '1 túnel caído' : `${colIds.length} túneis caídos`);
@@ -34,7 +34,7 @@ export class GoddessSystem {
     if (worldState.floodLevel > 0.45) activeProblems.push(`infiltração ${Math.round(worldState.floodLevel * 100)}%`);
     if (worldState.moldLevel > 0.4) activeProblems.push('bolor na manga');
     const dirty = worldState.getDirtyChambers ? worldState.getDirtyChambers() : [];
-    if (dirty.length) activeProblems.push(dirty.length === 1 ? '1 câmara c/ barro' : `${dirty.length} câmaras c/ barro`);
+    if (dirty.length) activeProblems.push(dirty.length === 1 ? '1 câmara c/ entulho' : `${dirty.length} câmaras c/ entulho`);
 
     const lost = ants.filter((a) => a.isLost);
     if (lost.length) activeProblems.push(`${lost.map((a) => a.name).join(', ')} sem trilha`);
@@ -53,7 +53,8 @@ export class GoddessSystem {
     const totalEntries = archive
       ? archive.getAllFiles().reduce((s, f) => s + f.entries.length, 0)
       : 0;
-    const terrainNote = worldState.getTerrainSummary ? ` · ${worldState.getTerrainSummary()}` : '';
+    const terrainRaw = worldState.getTerrainSummary ? worldState.getTerrainSummary(false) : '';
+    const terrainNote = terrainRaw ? ` · ${terrainRaw}` : '';
 
     return {
       totalActive: summary.total,
@@ -171,8 +172,12 @@ export class GoddessSystem {
     }
 
     const report = this.buildOmniscientReport(colony, worldState, predator, chronicle, archive);
+    const terrainText = worldState.getTerrainSummary ? worldState.getTerrainSummary(true) : 'Solo intacto';
+    if (lower.includes('terreno') || lower.includes('monte') || lower.includes('solo') || lower.includes('trilha') || lower.includes('entulho') || lower.includes('barro') || lower.includes('dique')) {
+      return `Terreno: ${terrainText}.`;
+    }
     if (lower.includes('tempo') || lower.includes('chuva') || lower.includes('clima')) {
-      return `${worldState.getWeatherLabel()} · ${Math.round(worldState.temperature)}°C · giro em ~${Math.round(worldState.weatherTimer)}s.`;
+      return `${worldState.getWeatherLabel()} · ${Math.round(worldState.temperature)}°C · giro em ~${Math.round(worldState.weatherTimer)}s · ${terrainText}.`;
     }
     if (lower.includes('risco') || lower.includes('perigo') || lower.includes('problema') || lower.includes('alerta')) {
       return `${report.problemsText} ${report.recommendation.reason}`;
@@ -186,6 +191,6 @@ export class GoddessSystem {
       return `${colony.ants.length} ativas · ${colony.preparedPool.length} na reserva. Fila: ${sample || 'vazia'}.`;
     }
 
-    return `${report.problemsText} ${report.totalEntries} registros nos arquivos. Ex: “insira 2 soldadas” ou “arquivo da ${colony.ants[0]?.name || 'Dona Amália'}”.`;
+    return `${report.problemsText} Terreno: ${terrainText}. ${report.totalEntries} registros nos arquivos. Ex: “insira 2 soldadas” ou “arquivo da ${colony.ants[0]?.name || 'Dona Amália'}”.`;
   }
 }

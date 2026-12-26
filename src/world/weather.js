@@ -96,16 +96,20 @@ export class WorldState {
     return Math.min(0.48, this.getTotalExcavated() * 0.035);
   }
 
-  getTerrainSummary() {
+  getTerrainSummary(includeDirty = true) {
     const parts = [];
     const ex = this.getTotalExcavated();
     if (ex > 0) parts.push(`Monte +${ex}`);
-    const dirty = this.getDirtyChambers().length;
-    if (dirty > 0) parts.push(dirty === 1 ? '1 câmara c/ entulho' : `${dirty} câmaras c/ entulho`);
+    const levee = this.getLeveeProtection();
+    if (levee >= 0.03) parts.push(`Dique -${Math.round(levee * 100)}%`);
+    if (includeDirty) {
+      const dirty = this.getDirtyChambers().length;
+      if (dirty > 0) parts.push(dirty === 1 ? '1 câmara c/ entulho' : `${dirty} câmaras c/ entulho`);
+    }
     if (this.discardedLeaves > 0) parts.push(this.discardedLeaves === 1 ? '1 folha afastada' : `${this.discardedLeaves} folhas afastadas`);
     const worn = Object.values(this.pathWear).filter((v) => v > 0.35).length;
     if (worn > 0) parts.push(worn === 1 ? '1 trilha batida' : `${worn} trilhas batidas`);
-    return parts.length ? parts.join(' · ') : 'Solo intacto';
+    return parts.length ? parts.join(' · ') : (includeDirty ? 'Solo intacto' : '');
   }
 
   getWeatherLabel() {
