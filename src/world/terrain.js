@@ -309,8 +309,27 @@ export function buildTerrariumWorld(scene) {
   ];
   rootPaths.forEach((pts, idx) => {
     const curve = new THREE.CatmullRomCurve3(pts);
-    const radius = idx === 0 ? 0.16 : idx < 3 ? 0.11 : 0.065;
-    const geo = new THREE.TubeGeometry(curve, 26, radius, 7, false);
+    const radius = idx === 0 ? 0.16 : idx < 3 ? 0.11 : 0.068;
+    const segs = 26;
+    const radial = 7;
+    const geo = new THREE.TubeGeometry(curve, segs, radius, radial, false);
+    const pos = geo.attributes.position;
+    const center = new THREE.Vector3();
+    for (let i = 0; i <= segs; i++) {
+      const t = i / segs;
+      const taper = 1.0 - t * 0.84;
+      curve.getPointAt(t, center);
+      for (let j = 0; j <= radial; j++) {
+        const vIdx = i * (radial + 1) + j;
+        pos.setXYZ(
+          vIdx,
+          center.x + (pos.getX(vIdx) - center.x) * taper,
+          center.y + (pos.getY(vIdx) - center.y) * taper,
+          center.z + (pos.getZ(vIdx) - center.z) * taper
+        );
+      }
+    }
+    geo.computeVertexNormals();
     const m = new THREE.Mesh(geo, rootMat);
     m.castShadow = true;
     m.receiveShadow = true;

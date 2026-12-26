@@ -842,6 +842,11 @@ export class AntAgent {
         this.hunger = Math.min(92, this.hunger + 36);
         worldState.foodStore = Math.max(0, worldState.foodStore - 0.8);
       }
+      this.fatigue = Math.max(8, this.fatigue - dt * 0.4);
+      this.stress = Math.max(0, this.stress - dt * 1.2);
+      if (this.hunger > 45 && this.thirst < 65) {
+        this.hp = Math.min(100, this.hp + dt * 0.6);
+      }
     }
 
     // Autonomous spiral navigation when lost
