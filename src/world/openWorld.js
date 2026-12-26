@@ -188,15 +188,17 @@ export function buildOpenWorld(scene) {
         flankPos.push(x, y, WORLD.frontZ + strataRecess);
 
         const layer = sampleSoilLayer(x, y, topY);
-        const grit = 0.86 + Math.sin(x * 0.37 + y * 2.1) * 0.08 + Math.cos(x * 0.13 - y * 0.9) * 0.06;
+        const strataBand = Math.sin(y * 3.4 + Math.sin(x * 0.19) * 1.4) * 0.09;
+        const grit = 0.82 + strataBand + Math.sin(x * 0.37 + y * 2.1) * 0.07 + Math.cos(x * 0.13 - y * 0.9) * 0.05;
         // Gently dim downward & outward so the warmly lit cutaway window stays the visual focal point
-        const aoBottom = 1.0 - smoothstep(0.55, 1.0, tv) * 0.52;
-        const sideFade = 1.0 - smoothstep(22, 95, Math.abs(x)) * 0.24;
-        const k = grit * aoBottom * sideFade;
+        const aoBottom = 1.0 - smoothstep(0.45, 1.0, tv) * 0.54;
+        const sideFade = 1.0 - smoothstep(20, 88, Math.abs(x)) * 0.32;
+        const k = Math.max(0.18, grit * aoBottom * sideFade * 0.88);
         tmpC.setRGB(
           (layer.base[0] / 255) * k,
           (layer.base[1] / 255) * k,
-          (layer.base[2] / 255) * k
+          (layer.base[2] / 255) * k,
+          THREE.SRGBColorSpace
         );
         flankCol.push(tmpC.r, tmpC.g, tmpC.b);
       }
