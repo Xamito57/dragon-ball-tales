@@ -11,7 +11,7 @@ import {
   EDGE_MAP,
   evalTunnelFloorPose,
   formatEdgeLabel,
-  formatNodeLabel,
+  formatNodePrep,
   getChamberFloorY,
   getExactCavityZ,
   getSurfaceY
@@ -314,7 +314,7 @@ export class AntAgent {
     }
     const dirty = worldState.getDirtyChambers ? worldState.getDirtyChambers() : [];
     if (dirty.length > 0) {
-      return `Nota barro solto caído em ${formatNodeLabel(dirty[0][0])} — precisa limpar o piso.`;
+      return `Nota barro solto caído ${formatNodePrep(dirty[0][0], 'em')} — precisa limpar o piso.`;
     }
     if (worldState.weather === 'heat') {
       return 'Nota o solo quente e ressecado; a horta precisa de umidade.';
@@ -558,7 +558,7 @@ export class AntAgent {
       const [chId] = dirtyChambers[0];
       this.task = 'CLEAR_DEBRIS';
       this.setRoute(chId, worldState, pheromones);
-      this.decision = `Vou até ${formatNodeLabel(chId)} tirar o barro que caiu lá dentro.`;
+      this.decision = `Vou até ${formatNodePrep(chId, 'a')} tirar o barro que caiu lá dentro.`;
       this.thought = 'Esse entulho não pode ficar no chão. Vou levar pra fora.';
       this.whisperTimer = 5.5;
       this.taskTimer = 6;
@@ -583,7 +583,7 @@ export class AntAgent {
       const [chId] = dirtyChambers[0];
       this.task = 'CLEAR_DEBRIS';
       this.setRoute(chId, worldState, pheromones);
-      this.decision = `Vou até ${formatNodeLabel(chId)} varrer o resto de barro do piso.`;
+      this.decision = `Vou até ${formatNodePrep(chId, 'a')} varrer o resto de barro do piso.`;
       this.thought = 'Falta pouco pra deixar essa câmara limpa de novo.';
       this.whisperTimer = 5.0;
       this.taskTimer = 6;
@@ -1182,10 +1182,10 @@ export class AntAgent {
         this.carrying = 'debris';
         this.tasksCompleted += 1;
         if (cleared) {
-          logEvent(`${this.name} deixou o piso de ${formatNodeLabel(node)} limpo de novo.`, 'repair', { antId: this.id });
-          this.thought = `O chão de ${formatNodeLabel(node)} ficou limpinho. Levando o último torrão.`;
+          logEvent(`${this.name} deixou o piso ${formatNodePrep(node, 'de')} limpo de novo.`, 'repair', { antId: this.id });
+          this.thought = `O chão ${formatNodePrep(node, 'de')} ficou limpinho. Levando o último torrão.`;
         } else {
-          this.thought = `Juntei mais barro caído em ${formatNodeLabel(node)}.`;
+          this.thought = `Juntei mais barro caído ${formatNodePrep(node, 'em')}.`;
         }
         if (ctx.archive) ctx.archive.append(this, 'pensamento', this.thought, worldState, node);
         this.setRoute(worldState.entranceBlock > 0.2 ? 'S_EAST_LIP' : 'S_MOUND_LIP', worldState, pheromones);

@@ -297,12 +297,37 @@ export function formatNodeLabel(id) {
   return map[id] || id || 'Formigueiro';
 }
 
-// Human-readable Portuguese label for any tunnel/edge (no raw J12-C0 IDs in chronicle)
+const FEM_NODES = new Set(['C0', 'C1', 'C2', 'C4', 'C5', 'J02', 'J03', 'J05', 'J06', 'J08', 'S_EAST_LIP', 'S_WEST_LIP', 'S_DEW_POOL', 'S_FOOD_FRUIT', 'S_CROSSROAD', 'S_PATROL_N', 'S_PREDATOR_GATE']);
+
+// Natural Portuguese contraction for chamber/node prepositions (em -> no/na, de -> do/da, a -> o/a)
+export function formatNodePrep(id, prep = 'em') {
+  const label = formatNodeLabel(id);
+  const fem = FEM_NODES.has(id);
+  if (prep === 'de') return `${fem ? 'da' : 'do'} ${label}`;
+  if (prep === 'a') return `${fem ? 'a' : 'o'} ${label}`;
+  return `${fem ? 'na' : 'no'} ${label}`;
+}
+
+// Human-readable Portuguese label for any tunnel/edge (no raw IDs or redundant repeats)
 export function formatEdgeLabel(edge) {
   if (!edge) return 'Principal';
-  if (edge.id === 'S_MOUND_LIP__J12' || edge.id === 'J12__S_MOUND_LIP') return 'Poço do Olheiro';
-  if (edge.id === 'S_EAST_LIP__J11' || edge.id === 'J11__S_EAST_LIP') return 'Poço do Respiro';
-  if (edge.id === 'S_WEST_LIP__J13' || edge.id === 'J13__S_WEST_LIP') return 'Poço Oeste';
+  const overrides = {
+    S_MOUND_LIP__J12: 'Poço do Olheiro',
+    J12__S_MOUND_LIP: 'Poço do Olheiro',
+    S_EAST_LIP__J11: 'Poço do Respiro',
+    J11__S_EAST_LIP: 'Poço do Respiro',
+    S_WEST_LIP__J13: 'Poço Oeste',
+    J13__S_WEST_LIP: 'Poço Oeste',
+    J02__C3: 'Curva do Berçário',
+    C3__J02: 'Curva do Berçário',
+    J03__C2: 'Descida da Horta',
+    C2__J03: 'Descida da Horta',
+    J10__C4: 'Gargalo Real',
+    C4__J10: 'Gargalo Real',
+    J06__C5: 'Passagem da Drenagem',
+    C5__J06: 'Passagem da Drenagem'
+  };
+  if (overrides[edge.id]) return overrides[edge.id];
   return `${formatNodeLabel(edge.a)}–${formatNodeLabel(edge.b)}`;
 }
 

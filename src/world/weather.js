@@ -1,7 +1,7 @@
 // Autonomous day-night cycle, Brazilian weather phases, ecology regeneration,
 // and emergent everyday crises (tunnel collapses, seepage floods, wind leaf blockages, food mold).
 
-import { EDGES, NODES, formatEdgeLabel, formatNodeLabel } from './constants.js';
+import { EDGES, NODES, formatEdgeLabel, formatNodePrep } from './constants.js';
 
 export const WEATHER_LABELS = {
   sun: 'Sol aberto',
@@ -135,7 +135,7 @@ export class WorldState {
     if (colCount > 0) list.push({ type: 'collapse', text: colCount === 1 ? '1 túnel desabado' : `${colCount} túneis desabados` });
     const dirty = this.getDirtyChambers();
     if (dirty.length > 0) {
-      list.push({ type: 'debris', text: dirty.length === 1 ? `Barro em ${formatNodeLabel(dirty[0][0])}` : `${dirty.length} câmaras p/ limpar` });
+      list.push({ type: 'debris', text: dirty.length === 1 ? `Barro ${formatNodePrep(dirty[0][0], 'em')}` : `${dirty.length} câmaras p/ limpar` });
     }
     if (this.floodLevel > 0.45) list.push({ type: 'flood', text: 'Infiltração na drenagem' });
     if (this.moldLevel > 0.42) list.push({ type: 'mold', text: 'Bolor crescendo na fruta' });
@@ -165,11 +165,11 @@ export class WorldState {
     for (const nid of [edge.a, edge.b]) {
       if (NODES[nid]?.kind === 'chamber') {
         this.addChamberDebris(nid, 0.72);
-        spilled.push(formatNodeLabel(nid));
+        spilled.push(formatNodePrep(nid, 'em'));
       }
     }
-    const spillMsg = spilled.length ? `; barro caiu em ${spilled.join(' e ')}` : '';
-    this.logEvent(`Desabamento no túnel ${formatEdgeLabel(edge)}${spillMsg}.`, 'collapse', { edgeId: edge.id });
+    const spillMsg = spilled.length ? `; barro caiu ${spilled.join(' e ')}` : '';
+    this.logEvent(`Desabamento (${formatEdgeLabel(edge)})${spillMsg}.`, 'collapse', { edgeId: edge.id });
     return edge;
   }
 
