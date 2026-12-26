@@ -53,9 +53,8 @@ export class AntArchive {
   append(ant, kind, text, worldState, location = '', withAnt = null) {
     if (!ant || !text) return;
     const file = this.ensureFile(ant.identity);
-    const last = file.entries[file.entries.length - 1];
-    // Deduplicate identical consecutive entries
-    if (last && last.kind === kind && last.text === text) return;
+    // Deduplicate identical recent entries (prevents reload duplication across interleaved speech/thought)
+    if (file.entries.slice(-6).some((e) => e.kind === kind && e.text === text)) return;
 
     file.entries.push({
       day: worldState ? worldState.day : 1,

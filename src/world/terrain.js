@@ -295,8 +295,8 @@ export function buildTerrariumWorld(scene) {
     [
       new THREE.Vector3(-0.9, getSurfaceY(-0.9, 4.5), 4.8),
       new THREE.Vector3(-1.3, -1.4, 5.15),
-      new THREE.Vector3(-2.1, -3.6, 5.18),
-      new THREE.Vector3(-1.6, -4.9, 4.5)
+      new THREE.Vector3(-2.1, -3.3, 5.18),
+      new THREE.Vector3(-1.7, -4.12, 5.16)
     ],
     [
       new THREE.Vector3(6.8, getSurfaceY(6.8, 4.2), 4.6),
@@ -476,16 +476,37 @@ export function buildTerrariumWorld(scene) {
     worldGroup.add(makeShelf(pts, 0.48, shelfMat, 0.16));
   }
 
+  const insideChamber = (px, py, pad = 0.72) => CHAMBERS.some((ch) => {
+    const nx = (px - ch.x) / (ch.rx * pad);
+    const ny = (py - ch.y) / (ch.ry * pad);
+    return nx * nx + ny * ny < 1.0;
+  });
+
   for (const edge of EDGES) {
     if (edge.tunnel) {
-      const pts = [];
-      for (let i = 0; i <= 10; i++) {
-        const p = evalTunnelFloorPose(edge, i / 10);
-        pts.push({ x: p.x, y: p.y + 0.004, z: p.z - 0.04 });
+      const fullPts = [];
+      for (let i = 0; i <= 16; i++) {
+        const p = evalTunnelFloorPose(edge, i / 16);
+        fullPts.push({ x: p.x, y: p.y + 0.004, z: p.z - 0.04 });
       }
-      worldGroup.add(
-        makeShelf(pts, edge.surfaceEntry ? 0.18 : 0.25, edge.surfaceEntry ? shaftTrackMat : shelfMat, edge.surfaceEntry ? 0 : 0.12)
-      );
+      // Split into contiguous outside-chamber runs so NO ribbon ever cuts across chamber interiors or protrudes underneath!
+      let run = [];
+      const flush = () => {
+        if (run.length >= 2) {
+          worldGroup.add(
+            makeShelf(run, edge.surfaceEntry ? 0.16 : 0.24, edge.surfaceEntry ? shaftTrackMat : shelfMat, edge.surfaceEntry ? 0 : 0.1)
+          );
+        }
+        run = [];
+      };
+      for (const p of fullPts) {
+        if (insideChamber(p.x, p.y, 0.74)) {
+          flush();
+        } else {
+          run.push(p);
+        }
+      }
+      flush();
     } else {
       const na = NODES[edge.a];
       const nb = NODES[edge.b];
@@ -597,10 +618,10 @@ export function buildTerrariumWorld(scene) {
   }
   worldGroup.add(aphidGroup);
 
-  // 6d. Spongy Fungus Garden inside C2
+  // 6d. Spongy Fungus Garden recessed gracefully inside C2
   const fungusChamber = CHAMBERS.find((c) => c.id === 'C2');
   const fungusGroup = new THREE.Group();
-  fungusGroup.position.set(fungusChamber.x, fungusChamber.y - 0.58, fungusChamber.z - 0.18);
+  fungusGroup.position.set(fungusChamber.x, fungusChamber.y - 0.62, fungusChamber.z - 0.56);
   const fungusMat = new THREE.MeshStandardMaterial({
     map: fungusTex,
     color: 0xe6dcc2,
@@ -610,8 +631,8 @@ export function buildTerrariumWorld(scene) {
   const fungusLobes = [];
   for (let i = 0; i < 7; i++) {
     const l = new THREE.Mesh(new THREE.DodecahedronGeometry(0.46 + rand() * 0.24, 1), fungusMat);
-    l.position.set((i - 3) * 0.55 + (rand() - 0.5) * 0.18, 0.22 + (i % 2) * 0.16, (rand() - 0.5) * 0.3);
-    l.scale.set(1.15, 0.72 + rand() * 0.3, 0.85);
+    l.position.set((i - 3) * 0.55 + (rand() - 0.5) * 0.18, 0.22 + (i % 2) * 0.16, (rand() - 0.5) * 0.24);
+    l.scale.set(1.15, 0.72 + rand() * 0.3, 0.78);
     fungusGroup.add(l);
     fungusLobes.push(l);
   }
@@ -620,7 +641,7 @@ export function buildTerrariumWorld(scene) {
   // 6e. Pantry food mound inside C1
   const pantryChamber = CHAMBERS.find((c) => c.id === 'C1');
   const pantryGroup = new THREE.Group();
-  pantryGroup.position.set(pantryChamber.x, pantryChamber.y - 0.62, pantryChamber.z - 0.1);
+  pantryGroup.position.set(pantryChamber.x, pantryChamber.y - 0.64, pantryChamber.z - 0.34);
   const pantryChunks = [];
   for (let i = 0; i < 18; i++) {
     const isSeed = i % 2 === 0;
@@ -716,19 +737,19 @@ export function buildTerrariumWorld(scene) {
 
       // Solid central clay dam completely hiding the walkway ribbon across the blocked throat
       const core = new THREE.Mesh(
-        new THREE.BoxGeometry(0.92, (edge.r + 0.2) * 1.95, 1.05),
+        new THREE.BoxGeometry(1.18, (edge.r + 0.28) * 2.15, 1.15),
         rubbleMat
       );
       group.add(core);
 
-      for (let i = 0; i < 12; i++) {
-        const span = ((i / 11) - 0.5) * (edge.r + 0.16) * 2.15;
-        const along = Math.sin(i * 2.3) * 0.34;
+      for (let i = 0; i < 14; i++) {
+        const span = ((i / 13) - 0.5) * (edge.r + 0.24) * 2.25;
+        const along = Math.sin(i * 2.3) * 0.42;
         const clod = new THREE.Mesh(
-          new THREE.DodecahedronGeometry(0.28 + (i % 3) * 0.09, 0),
+          new THREE.DodecahedronGeometry(0.3 + (i % 3) * 0.09, 0),
           i % 3 === 0 ? rubbleRimMat : rubbleMat
         );
-        clod.position.set(along, span, 0.18 + Math.cos(i * 2.1) * 0.18);
+        clod.position.set(along, span, 0.2 + Math.cos(i * 2.1) * 0.18);
         group.add(clod);
       }
       rubbleMap.set(edgeId, group);

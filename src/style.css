@@ -543,9 +543,9 @@ body {
     display: none !important;
   }
 
-  .masthead-pulse { font-size: 0.69rem; flex-direction: column; align-items: flex-start; gap: 2px; }
+  .masthead-pulse { font-size: 0.69rem; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 3px 6px; }
   .pulse-stats { display: inline-flex; flex-wrap: nowrap; align-items: center; gap: 6px; }
-  .pulse-alert-wrap { display: inline-flex; align-items: center; gap: 6px; }
+  .pulse-alert-wrap { display: inline-flex; align-items: center; gap: 6px; flex-basis: 100%; }
   .pulse-alert-sep { display: none; }
 
   .chronicle {
@@ -564,7 +564,7 @@ body {
     right: 0;
     bottom: 0;
     z-index: 22;
-    background: rgba(15, 10, 8, 0.98);
+    background: #100b09;
     border-top: 1px solid var(--hairline);
     padding: 4px 6px calc(6px + env(safe-area-inset-bottom));
     pointer-events: auto;
@@ -604,7 +604,7 @@ body {
     bottom: calc(58px + env(safe-area-inset-bottom));
     width: 100%;
     max-height: 58dvh;
-    background: rgba(15, 10, 8, 0.98);
+    background: #120d0a;
     border-radius: 14px 14px 0 0;
     border-bottom: none;
     z-index: 24;

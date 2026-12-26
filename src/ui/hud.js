@@ -631,8 +631,8 @@ export function createHUD(root, callbacks) {
       if (rect.width > 0) rightEdge = Math.min(rightEdge, rect.left - 14);
     }
     const hasAlert = Boolean(elPulse.querySelector('.pulse-alert'));
-    const topSafe = isMob ? (hasAlert ? 104 : 84) : 108;
-    const botSafe = isMob ? 102 : 120;
+    const topSafe = isMob ? (hasAlert ? 124 : 98) : 108;
+    const botSafe = isMob ? 104 : 120;
 
     const inHudZone = (x, y) => {
       if (x < 40 || x > width - 40 || y < topSafe || y > height - botSafe) return true;
