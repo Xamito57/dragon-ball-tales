@@ -482,14 +482,34 @@ export function buildTerrariumWorld(scene) {
     return nx * nx + ny * ny < 1.0;
   });
 
+  const clipBoundary = (a, b, aInside, pad) => {
+    let lo = 0;
+    let hi = 1;
+    for (let k = 0; k < 6; k++) {
+      const m = (lo + hi) * 0.5;
+      const mx = a.x + (b.x - a.x) * m;
+      const my = a.y + (b.y - a.y) * m;
+      const mIn = insideChamber(mx, my, pad);
+      if (mIn === aInside) lo = m;
+      else hi = m;
+    }
+    const t = aInside ? hi : lo;
+    return {
+      x: a.x + (b.x - a.x) * t,
+      y: a.y + (b.y - a.y) * t,
+      z: a.z + (b.z - a.z) * t
+    };
+  };
+
   for (const edge of EDGES) {
     if (edge.tunnel) {
+      const pad = 0.74;
       const fullPts = [];
-      for (let i = 0; i <= 16; i++) {
-        const p = evalTunnelFloorPose(edge, i / 16);
+      for (let i = 0; i <= 20; i++) {
+        const p = evalTunnelFloorPose(edge, i / 20);
         fullPts.push({ x: p.x, y: p.y + 0.004, z: p.z - 0.04 });
       }
-      // Split into contiguous outside-chamber runs so NO ribbon ever cuts across chamber interiors or protrudes underneath!
+      // Split into contiguous outside-chamber runs snapped directly to chamber rim (zero gaps, zero V-flaps!)
       let run = [];
       const flush = () => {
         if (run.length >= 2) {
@@ -499,12 +519,25 @@ export function buildTerrariumWorld(scene) {
         }
         run = [];
       };
-      for (const p of fullPts) {
-        if (insideChamber(p.x, p.y, 0.74)) {
-          flush();
-        } else {
-          run.push(p);
+      for (let i = 0; i < fullPts.length; i++) {
+        const curr = fullPts[i];
+        const currIn = insideChamber(curr.x, curr.y, pad);
+        if (i > 0) {
+          const prev = fullPts[i - 1];
+          const prevIn = insideChamber(prev.x, prev.y, pad);
+          if (prevIn && !currIn) {
+            run.push(clipBoundary(prev, curr, true, pad));
+            run.push(curr);
+            continue;
+          }
+          if (!prevIn && currIn) {
+            run.push(clipBoundary(prev, curr, false, pad));
+            flush();
+            continue;
+          }
         }
+        if (currIn) flush();
+        else run.push(curr);
       }
       flush();
     } else {

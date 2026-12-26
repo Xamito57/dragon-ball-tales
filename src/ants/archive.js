@@ -30,7 +30,15 @@ export class AntArchive {
       const raw = localStorage.getItem(key);
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed.entries)) loadedEntries = parsed.entries.slice(-MAX_ENTRIES_PER_ANT);
+        if (Array.isArray(parsed.entries)) {
+          const clean = [];
+          for (const en of parsed.entries) {
+            if (!clean.slice(-6).some((prev) => prev.kind === en.kind && prev.text === en.text)) {
+              clean.push(en);
+            }
+          }
+          loadedEntries = clean.slice(-MAX_ENTRIES_PER_ANT);
+        }
       }
     } catch {
       // ignore storage errors on restricted browsers

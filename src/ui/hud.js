@@ -432,6 +432,7 @@ export function createHUD(root, callbacks) {
     });
   });
 
+  const KIND_LABELS = { fala: 'FALA', pensamento: 'PENSAMENTO', decisao: 'DECISÃO' };
   function renderArchiveEntries(archive) {
     const file = selectedFileId ? archive.getFile(selectedFileId) : null;
     if (!file || file.entries.length === 0) {
@@ -443,7 +444,7 @@ export function createHUD(root, callbacks) {
       .reverse()
       .map(
         (en) => `<div class="g-entry">
-          <span class="g-entry-head">${en.time} · <strong>${en.kind}</strong> · ${en.location}</span>
+          <span class="g-entry-head">${en.time} · <strong>${KIND_LABELS[en.kind] || String(en.kind).toUpperCase()}</strong> · ${formatNodeLabel(en.location)}</span>
           <span>${en.text}</span>
         </div>`
       )
@@ -465,9 +466,11 @@ export function createHUD(root, callbacks) {
     const alerts = worldState.getActiveAlerts();
     if (predator.active && predator.phase !== 'retreat') alerts.unshift({ text: predator.species.name });
     if (summary.lostCount > 0) alerts.push({ text: `${summary.lostCount} sem trilha` });
-    const alertHtml = alerts.length ? `<span class="pulse-sep">·</span><span class="pulse-alert">${alerts[0].text}</span>` : '';
+    const alertHtml = alerts.length
+      ? `<span class="pulse-alert-wrap"><span class="pulse-sep pulse-alert-sep">·</span><span class="pulse-alert">${alerts[0].text}</span></span>`
+      : '';
 
-    elPulse.innerHTML = `<span>D${worldState.day} ${worldState.getFormattedClock()}</span><span class="pulse-sep">·</span><span>${worldState.getWeatherLabel()}</span><span class="pulse-sep">·</span><span>${summary.total}/${summary.rosterTotal}</span>${alertHtml}`;
+    elPulse.innerHTML = `<span class="pulse-stats"><span>D${worldState.day} ${worldState.getFormattedClock()}</span><span class="pulse-sep">·</span><span>${worldState.getWeatherLabel()}</span><span class="pulse-sep">·</span><span>${summary.total}/${summary.rosterTotal}</span></span>${alertHtml}`;
 
     root.querySelector('#world-temp').textContent = `${Math.round(worldState.temperature)}°C`;
     root.querySelector('#ws-food').textContent = Math.round(worldState.foodStore);
