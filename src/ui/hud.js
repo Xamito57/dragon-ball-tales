@@ -598,6 +598,7 @@ export function createHUD(root, callbacks) {
         ${meter('Cansaço', ant.fatigue, ant.fatigue > 72 ? 'var(--alarm)' : 'var(--clay)')}
         ${meter('Saúde', ant.hp, 'var(--moss)')}
         ${meter('Estresse', ant.stress, ant.stress > 60 ? 'var(--alarm)' : '#8d9cb5')}
+        ${meter('Resistência', Math.min(100, Math.round((ant.endurance || 1) * 80)), '#9ab57c')}
       </div>
       <div class="insp-section-title">Personalidade</div>
       <div class="stat-grid two-col">

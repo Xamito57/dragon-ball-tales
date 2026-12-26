@@ -272,37 +272,39 @@ export function buildTerrariumWorld(scene) {
   trunk.receiveShadow = true;
   stumpGroup.add(trunk);
 
-  // Twisted cutaway roots plunging visibly across the earth strata & tunnel ceilings!
+  // Twisted cutaway roots plunging through solid clay pillars (never hanging across open chambers!)
   const rootPaths = [
     [
       new THREE.Vector3(-9.4, sy + 0.15, 0.6),
-      new THREE.Vector3(-8.8, 0.1, 4.95),
-      new THREE.Vector3(-9.1, -3.2, 5.16),
-      new THREE.Vector3(-8.2, -5.2, 4.8),
-      new THREE.Vector3(-10.1, -7.2, 5.18)
+      new THREE.Vector3(-8.8, -0.5, 4.92),
+      new THREE.Vector3(-8.4, -2.5, 5.12),
+      new THREE.Vector3(-7.4, -3.7, 5.1),
+      new THREE.Vector3(-5.9, -4.4, 5.08)
     ],
     [
       new THREE.Vector3(-9.8, sy + 0.1, 0.8),
-      new THREE.Vector3(-10.7, -1.2, 5.15),
-      new THREE.Vector3(-11.2, -4.6, 5.18),
-      new THREE.Vector3(-12.4, -7.8, 5.05)
+      new THREE.Vector3(-12.0, -0.8, 5.08),
+      new THREE.Vector3(-13.3, -3.4, 5.14),
+      new THREE.Vector3(-13.9, -6.4, 5.12),
+      new THREE.Vector3(-14.2, -8.5, 5.06)
     ],
     [
       new THREE.Vector3(-9.1, sy + 0.1, 0.8),
-      new THREE.Vector3(-6.8, -0.4, 5.12),
-      new THREE.Vector3(-5.0, -2.5, 5.2),
-      new THREE.Vector3(-3.8, -4.0, 5.02)
+      new THREE.Vector3(-8.1, -0.4, 5.08),
+      new THREE.Vector3(-7.6, -1.3, 5.1),
+      new THREE.Vector3(-8.2, -2.2, 5.02)
     ],
     [
       new THREE.Vector3(-0.9, getSurfaceY(-0.9, 4.5), 4.8),
-      new THREE.Vector3(-1.3, -1.4, 5.15),
-      new THREE.Vector3(-2.1, -3.3, 5.18),
-      new THREE.Vector3(-1.7, -4.12, 5.16)
+      new THREE.Vector3(-1.3, -1.4, 5.12),
+      new THREE.Vector3(-1.9, -3.1, 5.12),
+      new THREE.Vector3(-1.9, -3.95, 5.1)
     ],
     [
       new THREE.Vector3(6.8, getSurfaceY(6.8, 4.2), 4.6),
-      new THREE.Vector3(6.2, -1.8, 5.16),
-      new THREE.Vector3(5.6, -4.4, 5.18)
+      new THREE.Vector3(7.2, -1.8, 5.12),
+      new THREE.Vector3(7.1, -3.8, 5.14),
+      new THREE.Vector3(6.6, -5.6, 5.06)
     ]
   ];
   rootPaths.forEach((pts, idx) => {
