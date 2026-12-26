@@ -1,0 +1,729 @@
+// Volumetric SDF-carved cutaway terrarium block, stratified Brazilian soil walls,
+// roots, mossy boulders, terracotta shard, optical glass front pane, and live ecological props.
+
+import * as THREE from 'three';
+import {
+  WORLD,
+  CHAMBERS,
+  NODES,
+  EDGES,
+  getSurfaceY,
+  evalCutawaySDF,
+  evalTunnelCurve
+} from './constants.js';
+import {
+  createCutawayTextures,
+  createSurfaceTexture,
+  createGlassOverlayTexture,
+  createSideSoilTexture,
+  createFungusTexture,
+  fbm2
+} from './textures.js';
+
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export function buildTerrariumWorld(scene) {
+  const worldGroup = new THREE.Group();
+  worldGroup.name = 'terrarium-world';
+  scene.add(worldGroup);
+
+  const rand = mulberry32(1337);
+  const { colorTex, bumpTex, minY, maxY } = createCutawayTextures(768, 420);
+  const surfaceTex = createSurfaceTexture();
+  const sideTex = createSideSoilTexture();
+  const glassTex = createGlassOverlayTexture();
+  const fungusTex = createFungusTexture();
+
+  // --- 1. Sculpted Volumetric SDF Cutaway Front Wall ---
+  const segX = 180;
+  const segY = 104;
+  const cutGeo = new THREE.PlaneGeometry(WORLD.maxX - WORLD.minX, maxY - minY, segX, segY);
+  const cutPos = cutGeo.attributes.position;
+  const cutUv = cutGeo.attributes.uv;
+
+  for (let i = 0; i < cutPos.count; i++) {
+    const lx = cutPos.getX(i);
+    const ly = cutPos.getY(i);
+    const wx = lx + (WORLD.minX + WORLD.maxX) * 0.5;
+    let wy = ly + (minY + maxY) * 0.5;
+    const surfY = getSurfaceY(wx, WORLD.frontZ);
+
+    // Snap top vertices cleanly along the surface profile (seamless join!)
+    if (wy > surfY) {
+      wy = surfY;
+    }
+
+    const sdf = evalCutawaySDF(wx, wy);
+    // Smooth concave recess behind frontZ wherever SDF > 0
+    let wz = WORLD.frontZ;
+    if (sdf > 0) {
+      const t = Math.min(1, sdf / 0.85);
+      // Rounded dome-wall profile so shadows read volumetrically
+      const carve = Math.sqrt(1 - (1 - t) * (1 - t));
+      wz -= carve * WORLD.cavityDepth;
+      // Add subtle hand-dug clay bumps inside chambers
+      wz += (fbm2(wx * 2.1, wy * 2.1, 2) - 0.5) * 0.16;
+    } else {
+      // Micro tactile grit on sliced clay cross-section
+      wz += (fbm2(wx * 3.8, wy * 3.8, 2) - 0.5) * 0.045;
+    }
+
+    cutPos.setXYZ(i, wx, wy, wz);
+    // Re-project UV to match snapped Y so strata & AO align pixel-for-pixel
+    cutUv.setXY(i, (wx - WORLD.minX) / (WORLD.maxX - WORLD.minX), (wy - minY) / (maxY - minY));
+  }
+  cutGeo.computeVertexNormals();
+
+  const cutawayMat = new THREE.MeshStandardMaterial({
+    map: colorTex,
+    bumpMap: bumpTex,
+    bumpScale: 0.14,
+    roughness: 0.9,
+    metalness: 0.02
+  });
+  const cutawayMesh = new THREE.Mesh(cutGeo, cutawayMat);
+  cutawayMesh.receiveShadow = true;
+  cutawayMesh.castShadow = false;
+  worldGroup.add(cutawayMesh);
+
+  // --- 2. Asymmetric Top Surface Terrain ---
+  const tSegX = 104;
+  const tSegZ = 56;
+  const surfWidth = WORLD.maxX - WORLD.minX;
+  const surfDepth = WORLD.frontZ - WORLD.minZ;
+  const surfGeo = new THREE.PlaneGeometry(surfWidth, surfDepth, tSegX, tSegZ);
+  surfGeo.rotateX(-Math.PI / 2);
+  const sPos = surfGeo.attributes.position;
+  const sColors = new Float32Array(sPos.count * 3);
+  const tmpColor = new THREE.Color();
+
+  for (let i = 0; i < sPos.count; i++) {
+    const wx = sPos.getX(i);
+    const wz = sPos.getZ(i) + (WORLD.frontZ + WORLD.minZ) * 0.5;
+    const wy = getSurfaceY(wx, wz);
+    sPos.setXYZ(i, wx, wy, wz);
+
+    // Biome tinting across the yard slope
+    const moundDist = Math.hypot((wx + 6.2) * 0.7, wz - 2.6);
+    const poolDist = Math.hypot((wx - 0.9) * 0.85, wz + 2.2);
+    const middenDist = Math.hypot(wx + 13.4, wz + 1.8);
+    const trailDist = Math.abs(wz - (1.4 - (wx + 1.5) * 0.14));
+
+    if (moundDist < 3.4) {
+      tmpColor.setRGB(1.06, 0.79, 0.64); // Freshly excavated warm red-clay pellets
+    } else if (poolDist < 2.2) {
+      tmpColor.setRGB(0.62, 0.56, 0.5); // Wet compacted basin earth
+    } else if (middenDist < 2.6) {
+      tmpColor.setRGB(0.56, 0.48, 0.42); // Darker compost midden soil
+    } else if (trailDist < 1.2 && wx > -7 && wx < 9) {
+      tmpColor.setRGB(0.96, 0.76, 0.63); // Worn packed foraging trail
+    } else {
+      const grassPatch = fbm2(wx * 0.42 + 2.3, wz * 0.42 - 1.1, 2);
+      if (grassPatch > 0.57 && wx > -11 && wz < 2.5) {
+        tmpColor.setRGB(0.68, 0.84, 0.58); // Soft mossy turf
+      } else {
+        tmpColor.setRGB(0.92, 0.82, 0.74);
+      }
+    }
+    sColors[i * 3] = tmpColor.r;
+    sColors[i * 3 + 1] = tmpColor.g;
+    sColors[i * 3 + 2] = tmpColor.b;
+  }
+  surfGeo.setAttribute('color', new THREE.BufferAttribute(sColors, 3));
+  surfGeo.computeVertexNormals();
+
+  const surfaceMat = new THREE.MeshStandardMaterial({
+    map: surfaceTex,
+    vertexColors: true,
+    roughness: 0.92,
+    metalness: 0.01
+  });
+  const surfaceMesh = new THREE.Mesh(surfGeo, surfaceMat);
+  surfaceMesh.receiveShadow = true;
+  surfaceMesh.castShadow = false;
+  worldGroup.add(surfaceMesh);
+
+  // --- 3. Thick Earth Side/Back/Bottom Walls & Lab Terrarium Frame ---
+  const sideMat = new THREE.MeshStandardMaterial({
+    map: sideTex,
+    roughness: 0.94,
+    metalness: 0.02,
+    side: THREE.DoubleSide
+  });
+
+  const makeWall = (xConst, isLeft) => {
+    const g = new THREE.PlaneGeometry(surfDepth, maxY - WORLD.bottomY, tSegZ, 24);
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const uz = p.getX(i); // along Z
+      const uy = p.getY(i); // along Y
+      const wz = uz + (WORLD.frontZ + WORLD.minZ) * 0.5;
+      const topY = getSurfaceY(xConst, wz);
+      let wy = uy + (WORLD.bottomY + maxY) * 0.5;
+      if (wy > topY) wy = topY;
+      p.setXYZ(i, xConst, wy, isLeft ? wz : wz);
+    }
+    g.computeVertexNormals();
+    const m = new THREE.Mesh(g, sideMat);
+    m.receiveShadow = true;
+    worldGroup.add(m);
+  };
+  makeWall(WORLD.minX, true);
+  makeWall(WORLD.maxX, false);
+
+  // Back wall
+  const backGeo = new THREE.PlaneGeometry(surfWidth, maxY - WORLD.bottomY, tSegX, 20);
+  const bp = backGeo.attributes.position;
+  for (let i = 0; i < bp.count; i++) {
+    const wx = bp.getX(i);
+    const topY = getSurfaceY(wx, WORLD.minZ);
+    let wy = bp.getY(i) + (WORLD.bottomY + maxY) * 0.5;
+    if (wy > topY) wy = topY;
+    bp.setXYZ(i, wx, wy, WORLD.minZ);
+  }
+  backGeo.computeVertexNormals();
+  const backWall = new THREE.Mesh(backGeo, sideMat);
+  backWall.receiveShadow = true;
+  worldGroup.add(backWall);
+
+  // Bottom slab (dark smoked slate plinth under bedrock)
+  const baseGeo = new THREE.BoxGeometry(surfWidth + 0.6, 0.85, surfDepth + 0.9);
+  const frameMat = new THREE.MeshStandardMaterial({
+    color: 0x201916,
+    roughness: 0.56,
+    metalness: 0.35
+  });
+  const baseSlab = new THREE.Mesh(baseGeo, frameMat);
+  baseSlab.position.set(0, WORLD.bottomY - 0.42, (WORLD.frontZ + WORLD.minZ) * 0.5 + 0.14);
+  baseSlab.receiveShadow = true;
+  worldGroup.add(baseSlab);
+
+  // Slim smoked-bronze / steel glass trim edges (material thickness & joints!)
+  const leftTrim = new THREE.Mesh(
+    new THREE.BoxGeometry(0.18, 13.6, 0.36),
+    frameMat
+  );
+  leftTrim.position.set(WORLD.minX - 0.08, WORLD.bottomY + 6.75, WORLD.glassZ - 0.08);
+  worldGroup.add(leftTrim);
+
+  const rightTrim = leftTrim.clone();
+  rightTrim.position.set(WORLD.maxX + 0.08, WORLD.bottomY + 6.0, WORLD.glassZ - 0.08);
+  worldGroup.add(rightTrim);
+
+  // --- 4. Optical Glass Front Pane (subtle seam, rim condensation & light bounce) ---
+  const glassGeo = new THREE.PlaneGeometry(surfWidth + 0.02, maxY - WORLD.bottomY - 1.15);
+  const glassMat = new THREE.MeshPhysicalMaterial({
+    color: 0xf4f7f5,
+    map: glassTex,
+    transparent: true,
+    opacity: 0.24,
+    roughness: 0.12,
+    metalness: 0.05,
+    reflectivity: 0.65,
+    depthWrite: false,
+    side: THREE.FrontSide
+  });
+  const glassPane = new THREE.Mesh(glassGeo, glassMat);
+  glassPane.position.set(0, WORLD.bottomY + (maxY - WORLD.bottomY - 1.15) * 0.5, WORLD.glassZ);
+  worldGroup.add(glassPane);
+
+  // Thin glowing glass edge bevel lines (top lip)
+  const glassLipMat = new THREE.MeshBasicMaterial({
+    color: 0xcfe2dc,
+    transparent: true,
+    opacity: 0.28
+  });
+  const leftGlassEdge = new THREE.Mesh(new THREE.BoxGeometry(0.05, 13.4, 0.06), glassLipMat);
+  leftGlassEdge.position.set(WORLD.minX + 0.02, WORLD.bottomY + 6.7, WORLD.glassZ);
+  worldGroup.add(leftGlassEdge);
+
+  const rightGlassEdge = new THREE.Mesh(new THREE.BoxGeometry(0.05, 12.1, 0.06), glassLipMat);
+  rightGlassEdge.position.set(WORLD.maxX - 0.02, WORLD.bottomY + 6.05, WORLD.glassZ);
+  worldGroup.add(rightGlassEdge);
+
+  // --- 5. Surface Landmarks (Root Stump, Mossy Boulder, Broken Terracotta Pot, Mound Pellets) ---
+  const barkMat = new THREE.MeshStandardMaterial({ color: 0x4b3526, roughness: 0.94, metalness: 0.01 });
+  const rootMat = new THREE.MeshStandardMaterial({ color: 0x5c402c, roughness: 0.9, metalness: 0.02 });
+  const rockMat = new THREE.MeshStandardMaterial({ color: 0x766c63, roughness: 0.88, metalness: 0.06 });
+  const mossRockMat = new THREE.MeshStandardMaterial({ color: 0x566948, roughness: 0.95, metalness: 0.0 });
+  const terracottaMat = new THREE.MeshStandardMaterial({
+    color: 0xb95c38,
+    roughness: 0.84,
+    metalness: 0.02,
+    side: THREE.DoubleSide
+  });
+
+  // Gnarled stump behind/beside main mound (-9.6, sY, 0.2)
+  const stumpGroup = new THREE.Group();
+  const sx = -9.6;
+  const sz = 0.2;
+  const sy = getSurfaceY(sx, sz);
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 1.05, 2.2, 11), barkMat);
+  trunk.position.set(sx, sy + 0.75, sz);
+  trunk.rotation.set(0.08, 0.4, 0.14);
+  trunk.castShadow = true;
+  trunk.receiveShadow = true;
+  stumpGroup.add(trunk);
+
+  // Twisted cutaway roots plunging visibly across the earth strata & tunnel ceilings!
+  const rootPaths = [
+    [
+      new THREE.Vector3(-9.4, sy + 0.15, 0.6),
+      new THREE.Vector3(-8.8, 0.1, 4.95),
+      new THREE.Vector3(-9.1, -3.2, 5.16),
+      new THREE.Vector3(-8.2, -5.2, 4.8),
+      new THREE.Vector3(-10.1, -7.2, 5.18)
+    ],
+    [
+      new THREE.Vector3(-9.8, sy + 0.1, 0.8),
+      new THREE.Vector3(-10.7, -1.2, 5.15),
+      new THREE.Vector3(-11.2, -4.6, 5.18),
+      new THREE.Vector3(-12.4, -7.8, 5.05)
+    ],
+    [
+      new THREE.Vector3(-9.1, sy + 0.1, 0.8),
+      new THREE.Vector3(-6.8, -0.4, 5.12),
+      new THREE.Vector3(-5.0, -2.5, 5.2),
+      new THREE.Vector3(-3.8, -4.0, 5.02)
+    ],
+    [
+      new THREE.Vector3(-0.9, getSurfaceY(-0.9, 4.5), 4.8),
+      new THREE.Vector3(-1.3, -1.4, 5.15),
+      new THREE.Vector3(-2.1, -3.6, 5.18),
+      new THREE.Vector3(-1.6, -4.9, 4.5)
+    ],
+    [
+      new THREE.Vector3(6.8, getSurfaceY(6.8, 4.2), 4.6),
+      new THREE.Vector3(6.2, -1.8, 5.16),
+      new THREE.Vector3(5.6, -4.4, 5.18)
+    ]
+  ];
+  rootPaths.forEach((pts, idx) => {
+    const curve = new THREE.CatmullRomCurve3(pts);
+    const radius = idx === 0 ? 0.16 : idx < 3 ? 0.11 : 0.065;
+    const geo = new THREE.TubeGeometry(curve, 26, radius, 7, false);
+    const m = new THREE.Mesh(geo, rootMat);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    stumpGroup.add(m);
+  });
+  worldGroup.add(stumpGroup);
+
+  // Mossy shading boulders (one explicitly perched above the cool Horta de Fungos!)
+  const addBoulder = (bx, bz, scale, mossy = false) => {
+    const g = new THREE.DodecahedronGeometry(scale, 1);
+    const gp = g.attributes.position;
+    for (let i = 0; i < gp.count; i++) {
+      const vx = gp.getX(i);
+      const vy = gp.getY(i);
+      const vz = gp.getZ(i);
+      const wobble = 0.84 + fbm2(vx * 2 + bx, vz * 2 + bz, 2) * 0.34;
+      gp.setXYZ(i, vx * wobble * 1.15, vy * wobble * 0.68, vz * wobble);
+    }
+    g.computeVertexNormals();
+    const mesh = new THREE.Mesh(g, mossy ? mossRockMat : rockMat);
+    mesh.position.set(bx, getSurfaceY(bx, bz) + scale * 0.25, bz);
+    mesh.rotation.y = rand() * Math.PI * 2;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    worldGroup.add(mesh);
+  };
+  addBoulder(-2.6, -1.1, 1.35, true);
+  addBoulder(-4.1, -1.7, 0.72, false);
+  addBoulder(-12.2, -3.9, 1.1, true);
+  addBoulder(3.8, -5.8, 0.95, false);
+
+  // Broken terracotta pot lip (authentic Brazilian quintal shade shelter!)
+  const potGeo = new THREE.CylinderGeometry(1.55, 1.18, 2.2, 20, 1, true, 0, Math.PI * 1.18);
+  const potMesh = new THREE.Mesh(potGeo, terracottaMat);
+  const potX = 10.6;
+  const potZ = -5.7;
+  potMesh.position.set(potX, getSurfaceY(potX, potZ) + 0.52, potZ);
+  potMesh.rotation.set(0.75, -0.58, 0.62);
+  potMesh.castShadow = true;
+  potMesh.receiveShadow = true;
+  worldGroup.add(potMesh);
+
+  // Embedded clay shard & river pebbles scattered in cutaway cross-section & mound
+  const pelletMat = new THREE.MeshStandardMaterial({ color: 0xaa4f33, roughness: 0.95 });
+  const quartzMat = new THREE.MeshStandardMaterial({ color: 0xcfc2ae, roughness: 0.72, metalness: 0.05 });
+  const pelletGeo = new THREE.DodecahedronGeometry(0.11, 0);
+  const pelletInst = new THREE.InstancedMesh(pelletGeo, pelletMat, 140);
+  const dummy = new THREE.Object3D();
+  for (let i = 0; i < 140; i++) {
+    const angle = rand() * Math.PI * 2;
+    const dist = i < 95 ? 0.55 + rand() * 2.5 : 0.4 + rand() * 1.2;
+    const cx = i < 95 ? -6.2 : 4.4;
+    const cz = i < 95 ? 2.8 : 3.5;
+    const px = cx + Math.cos(angle) * dist;
+    const pz = Math.min(WORLD.frontZ - 0.12, cz + Math.sin(angle) * dist * 0.72);
+    const py = getSurfaceY(px, pz) + 0.04;
+    dummy.position.set(px, py, pz);
+    dummy.scale.set(0.6 + rand() * 1.1, 0.5 + rand() * 0.8, 0.6 + rand() * 1.1);
+    dummy.rotation.set(rand() * 3, rand() * 3, rand() * 3);
+    dummy.updateMatrix();
+    pelletInst.setMatrixAt(i, dummy.matrix);
+  }
+  pelletInst.castShadow = true;
+  pelletInst.receiveShadow = true;
+  worldGroup.add(pelletInst);
+
+  // Cutaway visible pebbles protruding subtly from Horizon B & C
+  const pebInst = new THREE.InstancedMesh(pelletGeo, quartzMat, 48);
+  for (let i = 0; i < 48; i++) {
+    const px = WORLD.minX + 0.8 + rand() * (WORLD.maxX - WORLD.minX - 1.6);
+    const py = WORLD.bottomY + 0.5 + rand() * 6.5;
+    if (evalCutawaySDF(px, py) > -0.15) {
+      dummy.position.set(0, -40, 0);
+    } else {
+      dummy.position.set(px, py, WORLD.frontZ + 0.01);
+      dummy.scale.set(0.8 + rand() * 1.5, 0.55 + rand() * 0.9, 0.5 + rand() * 0.5);
+      dummy.rotation.set(0, 0, rand() * Math.PI);
+    }
+    dummy.updateMatrix();
+    pebInst.setMatrixAt(i, dummy.matrix);
+  }
+  worldGroup.add(pebInst);
+
+  // Mound mouth dark recessed aperture rings on top surface
+  const darkHoleMat = new THREE.MeshBasicMaterial({ color: 0x160c08 });
+  ['S_MOUND_LIP', 'S_EAST_LIP', 'S_WEST_LIP'].forEach((id, idx) => {
+    const n = NODES[id];
+    const r = idx === 0 ? 0.58 : 0.42;
+    const hole = new THREE.Mesh(new THREE.CircleGeometry(r, 16), darkHoleMat);
+    hole.rotation.x = -Math.PI / 2;
+    hole.position.set(n.x, n.y + 0.025, n.z);
+    worldGroup.add(hole);
+  });
+
+  // --- 6. Dynamic Interactive Ecological Props ---
+
+  // 6a. Ripe fallen mango/pitanga wedge at S_FOOD_FRUIT (depletable & moldable!)
+  const fruitGroup = new THREE.Group();
+  const fruitNode = NODES.S_FOOD_FRUIT;
+  fruitGroup.position.set(fruitNode.x, fruitNode.y + 0.24, fruitNode.z);
+  const fruitSkinMat = new THREE.MeshStandardMaterial({ color: 0xe6842e, roughness: 0.45, metalness: 0.02 });
+  const fruitFleshMat = new THREE.MeshStandardMaterial({ color: 0xf4bd3b, roughness: 0.55 });
+  const moldMat = new THREE.MeshStandardMaterial({ color: 0x5c7c58, roughness: 0.96, visible: false });
+
+  const fruitMain = new THREE.Mesh(new THREE.SphereGeometry(0.95, 16, 12), fruitSkinMat);
+  fruitMain.scale.set(1.35, 0.58, 0.96);
+  fruitMain.castShadow = true;
+  fruitMain.receiveShadow = true;
+  fruitGroup.add(fruitMain);
+
+  const biteSlice = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.65, 0.22, 12), fruitFleshMat);
+  biteSlice.position.set(-0.35, 0.24, 0.28);
+  biteSlice.rotation.set(0.32, 0.2, 0.4);
+  fruitGroup.add(biteSlice);
+
+  const moldCluster = new THREE.Group();
+  for (let i = 0; i < 6; i++) {
+    const tuft = new THREE.Mesh(new THREE.DodecahedronGeometry(0.18 + rand() * 0.14, 0), moldMat);
+    tuft.position.set((rand() - 0.5) * 1.1, 0.36 + rand() * 0.12, (rand() - 0.5) * 0.7);
+    moldCluster.add(tuft);
+  }
+  fruitGroup.add(moldCluster);
+  worldGroup.add(fruitGroup);
+
+  // 6b. Wild seed cluster at S_FOOD_SEEDS
+  const seedNode = NODES.S_FOOD_SEEDS;
+  const seedGroup = new THREE.Group();
+  seedGroup.position.set(seedNode.x, seedNode.y + 0.05, seedNode.z);
+  const seedMat = new THREE.MeshStandardMaterial({ color: 0xcfb074, roughness: 0.78 });
+  const seedMeshes = [];
+  for (let i = 0; i < 20; i++) {
+    const sm = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), seedMat);
+    sm.scale.set(1.5, 0.72, 0.9);
+    const a = rand() * Math.PI * 2;
+    const d = rand() * 1.1;
+    sm.position.set(Math.cos(a) * d, 0.04, Math.sin(a) * d);
+    sm.rotation.y = rand() * Math.PI;
+    sm.castShadow = true;
+    seedGroup.add(sm);
+    seedMeshes.push(sm);
+  }
+  worldGroup.add(seedGroup);
+
+  // 6c. Living sprout with tiny honeydew aphids at S_APHIDS
+  const aphidNode = NODES.S_APHIDS;
+  const aphidGroup = new THREE.Group();
+  aphidGroup.position.set(aphidNode.x, aphidNode.y, aphidNode.z);
+  const stemCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 0, 0),
+    new THREE.Vector3(0.18, 0.85, 0.08),
+    new THREE.Vector3(-0.08, 1.75, 0.22),
+    new THREE.Vector3(0.28, 2.35, 0.14)
+  ]);
+  const stemMat = new THREE.MeshStandardMaterial({ color: 0x4f7c3c, roughness: 0.72 });
+  const stem = new THREE.Mesh(new THREE.TubeGeometry(stemCurve, 14, 0.06, 6, false), stemMat);
+  stem.castShadow = true;
+  aphidGroup.add(stem);
+
+  const leafShape = new THREE.Shape();
+  leafShape.moveTo(0, 0);
+  leafShape.quadraticCurveTo(0.45, 0.22, 0.9, 0);
+  leafShape.quadraticCurveTo(0.45, -0.25, 0, 0);
+  const leafGeo = new THREE.ShapeGeometry(leafShape);
+  const leafMat = new THREE.MeshStandardMaterial({ color: 0x5c9142, roughness: 0.65, side: THREE.DoubleSide });
+  [0.35, 0.58, 0.82].forEach((t, idx) => {
+    const pt = stemCurve.getPoint(t);
+    const lf = new THREE.Mesh(leafGeo, leafMat);
+    lf.position.copy(pt);
+    lf.rotation.set(0.35 + idx * 0.1, idx * 2.1, 0.2);
+    lf.scale.setScalar(0.95 - idx * 0.12);
+    aphidGroup.add(lf);
+  });
+  const aphidMat = new THREE.MeshStandardMaterial({ color: 0xb7d96c, roughness: 0.35 });
+  const honeydewMat = new THREE.MeshStandardMaterial({
+    color: 0xffd268,
+    emissive: 0x6b450a,
+    roughness: 0.15
+  });
+  const aphidDrops = [];
+  for (let i = 0; i < 6; i++) {
+    const pt = stemCurve.getPoint(0.25 + i * 0.12);
+    const ap = new THREE.Mesh(new THREE.SphereGeometry(0.075, 7, 6), aphidMat);
+    ap.position.set(pt.x + (i % 2 ? 0.09 : -0.09), pt.y, pt.z + 0.06);
+    aphidGroup.add(ap);
+    const drop = new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 5), honeydewMat);
+    drop.position.set(ap.position.x, ap.position.y + 0.09, ap.position.z);
+    aphidGroup.add(drop);
+    aphidDrops.push(drop);
+  }
+  worldGroup.add(aphidGroup);
+
+  // 6d. Spongy Fungus Garden inside C2
+  const fungusChamber = CHAMBERS.find((c) => c.id === 'C2');
+  const fungusGroup = new THREE.Group();
+  fungusGroup.position.set(fungusChamber.x, fungusChamber.y - 0.58, fungusChamber.z - 0.18);
+  const fungusMat = new THREE.MeshStandardMaterial({
+    map: fungusTex,
+    color: 0xe6dcc2,
+    emissive: 0x241e12,
+    roughness: 0.92
+  });
+  const fungusLobes = [];
+  for (let i = 0; i < 7; i++) {
+    const l = new THREE.Mesh(new THREE.DodecahedronGeometry(0.46 + rand() * 0.24, 1), fungusMat);
+    l.position.set((i - 3) * 0.55 + (rand() - 0.5) * 0.18, 0.22 + (i % 2) * 0.16, (rand() - 0.5) * 0.3);
+    l.scale.set(1.15, 0.72 + rand() * 0.3, 0.85);
+    fungusGroup.add(l);
+    fungusLobes.push(l);
+  }
+  worldGroup.add(fungusGroup);
+
+  // 6e. Pantry food mound inside C1
+  const pantryChamber = CHAMBERS.find((c) => c.id === 'C1');
+  const pantryGroup = new THREE.Group();
+  pantryGroup.position.set(pantryChamber.x, pantryChamber.y - 0.62, pantryChamber.z - 0.1);
+  const pantryChunks = [];
+  for (let i = 0; i < 18; i++) {
+    const isSeed = i % 2 === 0;
+    const m = new THREE.Mesh(
+      new THREE.DodecahedronGeometry(0.16 + rand() * 0.08, 0),
+      isSeed ? seedMat : fruitFleshMat
+    );
+    m.position.set((rand() - 0.5) * 2.8, rand() * 0.35, (rand() - 0.5) * 0.4);
+    pantryGroup.add(m);
+    pantryChunks.push(m);
+  }
+  worldGroup.add(pantryGroup);
+
+  // 6f. Midden waste pile at S_MIDDEN
+  const middenNode = NODES.S_MIDDEN;
+  const middenGroup = new THREE.Group();
+  middenGroup.position.set(middenNode.x, middenNode.y + 0.04, middenNode.z);
+  const wasteMat = new THREE.MeshStandardMaterial({ color: 0x453b2c, roughness: 0.96 });
+  const wasteMeshes = [];
+  for (let i = 0; i < 16; i++) {
+    const wm = new THREE.Mesh(new THREE.DodecahedronGeometry(0.15 + rand() * 0.11, 0), wasteMat);
+    const a = rand() * Math.PI * 2;
+    const d = rand() * 1.1;
+    wm.position.set(Math.cos(a) * d, rand() * 0.16, Math.sin(a) * d);
+    wm.visible = i < 4;
+    middenGroup.add(wm);
+    wasteMeshes.push(wm);
+  }
+  worldGroup.add(middenGroup);
+
+  // 6g. Rising floodwater in Poço de Drenagem (C5) & Surface Dew Puddle
+  const sumpChamber = CHAMBERS.find((c) => c.id === 'C5');
+  const waterMat = new THREE.MeshPhysicalMaterial({
+    color: 0x2f6d80,
+    roughness: 0.12,
+    metalness: 0.08,
+    transparent: true,
+    opacity: 0.72,
+    transmission: 0.25
+  });
+  const sumpWater = new THREE.Mesh(new THREE.BoxGeometry(5.5, 2.2, 1.9), waterMat);
+  sumpWater.position.set(sumpChamber.x, sumpChamber.y - 1.95, sumpChamber.z - 0.1);
+  worldGroup.add(sumpWater);
+
+  const poolNode = NODES.S_DEW_POOL;
+  const puddleGeo = new THREE.CircleGeometry(1.75, 28);
+  puddleGeo.rotateX(-Math.PI / 2);
+  const puddleMesh = new THREE.Mesh(puddleGeo, waterMat);
+  puddleMesh.position.set(poolNode.x, poolNode.y + 0.08, poolNode.z);
+  puddleMesh.scale.set(1.2, 1, 0.86);
+  worldGroup.add(puddleMesh);
+
+  // 6h. Tunnel Collapse Rubble Visuals (created on demand per edge)
+  const rubbleMap = new Map();
+  const rubbleMat = new THREE.MeshStandardMaterial({ color: 0x7c3e26, roughness: 0.96 });
+  function ensureRubbleVisual(edgeId, severity) {
+    let group = rubbleMap.get(edgeId);
+    if (severity <= 0.01) {
+      if (group) {
+        worldGroup.remove(group);
+        rubbleMap.delete(edgeId);
+      }
+      return;
+    }
+    if (!group) {
+      const edge = EDGES.find((e) => e.id === edgeId);
+      if (!edge) return;
+      const mid = evalTunnelCurve(edge, 0.5);
+      group = new THREE.Group();
+      group.position.set(mid.x, mid.y - 0.15, mid.z + 0.15);
+      for (let i = 0; i < 10; i++) {
+        const clod = new THREE.Mesh(new THREE.DodecahedronGeometry(0.18 + (i % 3) * 0.06, 0), rubbleMat);
+        clod.position.set(
+          Math.sin(i * 1.9) * 0.38,
+          (i % 4) * 0.12 - 0.14,
+          Math.cos(i * 2.1) * 0.25
+        );
+        group.add(clod);
+      }
+      rubbleMap.set(edgeId, group);
+      worldGroup.add(group);
+    }
+    group.children.forEach((c, idx) => {
+      c.visible = idx / group.children.length < severity;
+    });
+  }
+
+  // 6i. Fallen Leaf Obstacle blocking main entrance when wind blows
+  const leafObsMat = new THREE.MeshStandardMaterial({
+    color: 0x8d5b32,
+    roughness: 0.78,
+    side: THREE.DoubleSide
+  });
+  const obsGeo = new THREE.ShapeGeometry(leafShape);
+  obsGeo.rotateX(-Math.PI / 2);
+  const entranceObstacle = new THREE.Mesh(obsGeo, leafObsMat);
+  entranceObstacle.scale.set(1.9, 1, 2.2);
+  entranceObstacle.visible = false;
+  entranceObstacle.castShadow = true;
+  worldGroup.add(entranceObstacle);
+
+  // 6j. Subtle warm subterranean chamber fills (so ants inside clay vaults stay beautifully legible!)
+  const chamberLights = [];
+  const lightSpecs = [
+    { id: 'C0', color: 0xffd7b0, intensity: 1.4, dist: 5.5 },
+    { id: 'C1', color: 0xffdfa8, intensity: 2.0, dist: 6.2 },
+    { id: 'C2', color: 0xdff2c8, intensity: 2.2, dist: 6.8 },
+    { id: 'C3', color: 0xffccb0, intensity: 2.0, dist: 6.5 },
+    { id: 'C4', color: 0xffc88a, intensity: 3.1, dist: 8.2 }, // Warm regal glow on Queen!
+    { id: 'C5', color: 0x8cc8db, intensity: 1.5, dist: 6.0 },
+    { id: 'C6', color: 0xe6b898, intensity: 1.2, dist: 4.8 },
+    { id: 'C7', color: 0xe3b896, intensity: 1.2, dist: 4.8 }
+  ];
+  lightSpecs.forEach((spec) => {
+    const ch = CHAMBERS.find((c) => c.id === spec.id);
+    const pl = new THREE.PointLight(spec.color, spec.intensity, spec.dist, 1.45);
+    pl.position.set(ch.x, ch.y + 0.15, WORLD.frontZ + 0.32);
+    scene.add(pl);
+    chamberLights.push(pl);
+  });
+
+  // Update visual props based on live simulation state
+  function updateEcology(state, time) {
+    // Fruit depletion & mold
+    const foodRatio = Math.max(0, Math.min(1, state.worldFood / 100));
+    const fScale = 0.25 + foodRatio * 0.75;
+    fruitMain.scale.set(1.35 * fScale, 0.58 * fScale, 0.96 * fScale);
+    biteSlice.visible = foodRatio > 0.18;
+    biteSlice.scale.setScalar(fScale);
+    moldMat.visible = state.moldLevel > 0.22;
+    moldCluster.scale.setScalar(0.5 + state.moldLevel * 0.95);
+
+    // Seed pile depletion
+    const activeSeeds = Math.ceil((state.worldSeeds / 100) * seedMeshes.length);
+    seedMeshes.forEach((sm, idx) => {
+      sm.visible = idx < activeSeeds;
+    });
+
+    // Aphid honeydew sheen pulse
+    aphidDrops.forEach((d, idx) => {
+      const s = 0.65 + state.honeydewLevel * 0.65 + Math.sin(time * 2.2 + idx) * 0.12;
+      d.scale.setScalar(s);
+    });
+    aphidGroup.rotation.z = Math.sin(time * 1.4 + state.wind * 2.0) * (0.04 + state.wind * 0.08);
+
+    // Fungus garden vitality & breathing
+    const fungRatio = Math.max(0.28, Math.min(1.25, state.fungusHealth / 78));
+    fungusLobes.forEach((l, idx) => {
+      const pulse = 1 + Math.sin(time * 1.1 + idx) * 0.03;
+      l.scale.set(1.15 * fungRatio * pulse, (0.72 + (idx % 2) * 0.18) * fungRatio * pulse, 0.85 * fungRatio);
+    });
+    fungusMat.color.setHex(state.fungusHealth > 45 ? 0xe6dcc2 : 0x9b8c72);
+
+    // Pantry chunks
+    const activeChunks = Math.ceil((Math.min(120, state.foodStore) / 120) * pantryChunks.length);
+    pantryChunks.forEach((m, idx) => {
+      m.visible = idx < activeChunks;
+    });
+
+    // Midden pile growth
+    const activeWaste = Math.min(wasteMeshes.length, 3 + Math.floor(state.middenCount));
+    wasteMeshes.forEach((w, idx) => {
+      w.visible = idx < activeWaste;
+    });
+
+    // Sump flood level & surface dew puddle
+    const flood = Math.max(0, Math.min(1, state.floodLevel));
+    sumpWater.position.y = sumpChamber.y - 2.28 + flood * 1.95;
+    sumpWater.visible = flood > 0.04;
+
+    const pScale = 0.35 + Math.max(0, Math.min(1, state.puddleLevel)) * 0.88;
+    puddleMesh.scale.set(1.2 * pScale, 1, 0.86 * pScale);
+    puddleMesh.visible = state.puddleLevel > 0.05;
+
+    // Entrance obstacle (wind-blown leaf over S_MOUND_LIP)
+    const obs = state.entranceBlock;
+    entranceObstacle.visible = obs > 0.02;
+    if (entranceObstacle.visible) {
+      const lip = NODES.S_MOUND_LIP;
+      const slide = (1 - obs) * 1.7;
+      entranceObstacle.position.set(lip.x - 0.72 - slide, lip.y + 0.12, lip.z + 0.35);
+      entranceObstacle.rotation.y = 0.35 + slide * 0.6;
+    }
+
+    // Tunnel collapses
+    for (const edge of EDGES) {
+      if (edge.collapsible) {
+        ensureRubbleVisual(edge.id, state.collapses[edge.id] || 0);
+      }
+    }
+  }
+
+  return {
+    worldGroup,
+    cutawayMat,
+    surfaceMat,
+    glassPane,
+    chamberLights,
+    updateEcology
+  };
+}

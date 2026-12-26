@@ -1,24 +1,17 @@
 {
-  "name": "dragon-ball-tales",
+  "name": "formigueiro-vivo-3d",
   "version": "1.0.0",
-  "description": "Sistema de Fichas de RPG Dragon Ball Tales com autenticação e painel administrativo",
-  "main": "server/index.js",
+  "description": "Visualização 3D autônoma de um formigueiro de terra roxa com inteligência individual, personalidades, pelagens únicas, ciclo de clima e eventos do cotidiano.",
+  "type": "module",
   "scripts": {
-    "start": "node server/index.js",
-    "dev": "node server/index.js"
+    "dev": "vite --host",
+    "build": "vite build",
+    "preview": "vite preview --host"
   },
   "dependencies": {
-    "bcrypt": "^5.1.1",
-    "cors": "^2.8.5",
-    "express": "^4.18.2",
-    "express-rate-limit": "^7.1.5",
-    "helmet": "^7.1.0",
-    "jsonwebtoken": "^9.0.2",
-    "multer": "^1.4.5-lts.1",
-    "svg-captcha": "^1.4.0",
-    "uuid": "^9.0.1"
+    "three": "^0.172.0"
   },
-  "keywords": ["rpg", "dragon-ball", "character-sheet"],
-  "author": "",
-  "license": "ISC"
+  "devDependencies": {
+    "vite": "^6.0.7"
+  }
 }
