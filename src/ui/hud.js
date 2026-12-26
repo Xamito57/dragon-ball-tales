@@ -636,9 +636,13 @@ export function createHUD(root, callbacks) {
     const drawerOpen = !isMob && (openSheet === 'roster' || openSheet === 'goddess');
     const rightBlocked = inspOpen || drawerOpen;
     let rightEdge = drawerOpen ? width - 380 : width - 24;
+    let panelTop = 100;
     if (inspOpen) {
       const rect = elInspector.getBoundingClientRect();
-      if (rect.width > 0) rightEdge = Math.min(rightEdge, rect.left - 14);
+      if (rect.width > 0) {
+        rightEdge = Math.min(rightEdge, rect.left - 10);
+        if (!drawerOpen) panelTop = rect.top - 10;
+      }
     }
     const hasAlert = Boolean(elPulse.querySelector('.pulse-alert'));
     const topSafe = isMob ? (hasAlert ? 124 : 98) : 108;
@@ -648,7 +652,7 @@ export function createHUD(root, callbacks) {
       if (x < 40 || x > width - 40 || y < topSafe || y > height - botSafe) return true;
       if (!isMob && x < 340 && y < 110) return true;
       if (!isMob && x > width - 540 && y < 105) return true;
-      if (rightBlocked && x > rightEdge && y > 100) return true;
+      if (rightBlocked && x > rightEdge && y > panelTop) return true;
       return false;
     };
 
@@ -678,7 +682,7 @@ export function createHUD(root, callbacks) {
       // Anchor bubble strictly right onto the ant's body — never pushed away by terrain, labels, or clamps!
       const res = projectFn(ant.pos.x, ant.pos.y + 0.34 * ant.identity.skin.scale, ant.pos.z, camera, width, height);
       if (!res.visible || res.x < 10 || res.x > width - 10 || res.y < 14 || res.y > height - 12) continue;
-      if (rightBlocked && res.x > rightEdge + 12 && res.y > 100) continue;
+      if (rightBlocked && res.x + 56 > rightEdge && res.y > panelTop) continue;
 
       const bub = ant.getBubble();
       const html = `<span class="w-dot" style="background:${ant.identity.skin.markerColor}"></span>${bub.text}`;
