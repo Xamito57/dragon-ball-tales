@@ -702,6 +702,7 @@ export function createHUD(root, callbacks) {
         node.lastHtml = html;
       }
       node.el.classList.remove('is-hidden');
+      node.el.style.zIndex = String(16 - shown);
       node.el.style.transform = `translate3d(${Math.round(res.x)}px, ${Math.round(res.y - 6)}px, 0) translate(-50%, -100%)`;
     }
 

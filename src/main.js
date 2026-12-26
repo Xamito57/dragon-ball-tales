@@ -72,6 +72,8 @@ controls.update();
 // --- Event Chronicle & Per-Ant Context File Archive ---
 let worldState = null;
 let hud = null;
+let predator = null;
+let colony = null;
 const archive = new AntArchive();
 const chronicle = [];
 
@@ -79,7 +81,12 @@ function logEvent(text, tone = 'info', meta = null) {
   const time = worldState ? worldState.getFormattedClock() : '15:12';
   chronicle.unshift({ text, tone, time, meta });
   if (chronicle.length > 14) chronicle.pop();
-  if (hud) hud.renderChronicle(chronicle);
+  if (hud) {
+    hud.renderChronicle(chronicle);
+    if (worldState && colony && predator) {
+      hud.renderPulse(worldState, colony.getSummary(), predator);
+    }
+  }
 }
 
 // --- World & Simulation Systems ---
@@ -87,8 +94,8 @@ const terrarium = buildTerrariumWorld(scene);
 const environment = buildEnvironment(scene, terrarium);
 worldState = new WorldState(logEvent);
 const pheromones = new PheromoneField(scene);
-const predator = new PredatorSystem(scene, logEvent);
-const colony = new ColonyManager(scene, worldState, pheromones, predator, logEvent, archive);
+predator = new PredatorSystem(scene, logEvent);
+colony = new ColonyManager(scene, worldState, pheromones, predator, logEvent, archive);
 const goddess = new GoddessSystem();
 
 worldState.onTriggerPredator = () => predator.spawn();

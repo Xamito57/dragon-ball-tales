@@ -821,7 +821,8 @@ export function buildTerrariumWorld(scene) {
   sumpShape.closePath();
   const sumpGeo = new THREE.ExtrudeGeometry(sumpShape, { depth: 0.92, bevelEnabled: false });
   sumpGeo.translate(0, 0, -0.46);
-  const sumpWater = new THREE.Mesh(sumpGeo, waterMat);
+  const sumpWaterMat = waterMat.clone();
+  const sumpWater = new THREE.Mesh(sumpGeo, sumpWaterMat);
   sumpWater.position.set(sumpChamber.x, sumpChamber.y - 0.1, sumpChamber.z - 0.08);
   worldGroup.add(sumpWater);
 
@@ -1011,6 +1012,8 @@ export function buildTerrariumWorld(scene) {
 
   const cBaseTrail = new THREE.Color(0x875133);
   const cWornTrail = new THREE.Color(0xc98b5b);
+  const cClearWater = new THREE.Color(0x35798e);
+  const cMuddyWater = new THREE.Color(0x6c5838);
 
   // Update visual props based on live simulation state
   function updateEcology(state, time) {
@@ -1056,11 +1059,13 @@ export function buildTerrariumWorld(scene) {
       w.visible = idx < activeWaste;
     });
 
-    // Sump flood level strictly scaled within the curved basin bowl of C5
+    // Sump flood level strictly scaled within the curved basin bowl of C5 (muddied by C5 silt!)
     const flood = Math.max(0, Math.min(1, state.floodLevel));
     sumpWater.visible = flood > 0.04;
     sumpWater.scale.set(1, Math.max(0.08, flood), 1);
     sumpWater.position.y = sumpChamber.y - 0.1 - (1 - flood) * sRy;
+    const c5Silt = Math.max(0, Math.min(1, state.chamberDebris?.C5 || 0));
+    sumpWaterMat.color.copy(cClearWater).lerp(cMuddyWater, c5Silt);
 
     const pScale = 0.35 + Math.max(0, Math.min(1, state.puddleLevel)) * 0.88;
     puddleMesh.scale.set(1.2 * pScale, 1, 0.86 * pScale);
