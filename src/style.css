@@ -123,15 +123,6 @@ body {
 .pulse-sep { opacity: 0.4; }
 .pulse-alert { color: #ffb1a6; font-family: var(--font-body); font-weight: 500; }
 
-.mobile-speed-pill {
-  display: none;
-  position: absolute;
-  top: max(16px, env(safe-area-inset-top));
-  right: max(14px, env(safe-area-inset-right));
-  z-index: 14;
-  pointer-events: auto;
-}
-
 /* --- Desktop Top-Right Rail --- */
 .control-rail {
   position: absolute;
@@ -544,21 +535,6 @@ body {
   .desktop-only,
   .hint-line {
     display: none !important;
-  }
-
-  .mobile-speed-pill {
-    display: block;
-    background: var(--surface);
-    border: 1px solid var(--hairline);
-    border-radius: 6px;
-  }
-  .mobile-speed-pill .tool-btn {
-    min-width: 44px;
-    min-height: 44px;
-    justify-content: center;
-    font-family: var(--font-mono);
-    font-size: 0.8rem;
-    color: var(--ink);
   }
 
   .masthead-pulse { font-size: 0.69rem; }

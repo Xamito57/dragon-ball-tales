@@ -89,7 +89,7 @@ worldState = new WorldState(logEvent);
 const pheromones = new PheromoneField(scene);
 const predator = new PredatorSystem(scene, logEvent);
 const colony = new ColonyManager(scene, worldState, pheromones, predator, logEvent, archive);
-const goddess = new GoddessSystem(scene);
+const goddess = new GoddessSystem();
 
 worldState.onTriggerPredator = () => predator.spawn();
 worldState.onTriggerLostAnt = () => colony.triggerRandomLostAnt();
@@ -135,9 +135,6 @@ hud = createHUD(hudRoot, {
     colony.setInfraredMode(mode === 'infrared');
     goddess.setInfraredMode(mode === 'infrared');
   },
-  onSpeed: (spd) => {
-    worldState.timeScale = spd;
-  },
   onWorldEvent: (ev) => {
     if (ev === 'rain') worldState.triggerRain();
     else if (ev === 'collapse') worldState.triggerCollapse();
@@ -153,16 +150,13 @@ hud = createHUD(hudRoot, {
     const rec = goddess.chooseContextualRoleAndChamber(worldState, predator, colony.ants);
     const ant = colony.awakenAnt(identityId, rec.chamber, true, rec.reason);
     if (ant) {
-      goddess.emitInsertionBeacon(ant.pos.x, ant.pos.y, ant.pos.z);
       hud.renderPulse(worldState, colony.getSummary(), predator);
       hud.renderRoster(colony.ants, colony.preparedPool, selectedAntId);
       hud.renderGoddessReport(goddess.buildOmniscientReport(colony, worldState, predator, chronicle, archive), archive);
     }
   },
   onAskGoddess: (text) => {
-    const reply = goddess.handlePrompt(text, colony, worldState, predator, chronicle, (pos) => {
-      goddess.emitInsertionBeacon(pos.x, pos.y, pos.z);
-    }, archive);
+    const reply = goddess.handlePrompt(text, colony, worldState, predator, chronicle, () => {}, archive);
     hud.renderPulse(worldState, colony.getSummary(), predator);
     hud.renderRoster(colony.ants, colony.preparedPool, selectedAntId);
     hud.renderGoddessReport(goddess.buildOmniscientReport(colony, worldState, predator, chronicle, archive), archive);
@@ -179,7 +173,6 @@ hud = createHUD(hudRoot, {
       const ant = colony.awakenAnt(match ? match.id : null, targetChamber, true, rec.reason);
       if (!ant) break;
       inserted.push(ant);
-      goddess.emitInsertionBeacon(ant.pos.x, ant.pos.y, ant.pos.z);
     }
     hud.renderPulse(worldState, colony.getSummary(), predator);
     hud.renderRoster(colony.ants, colony.preparedPool, selectedAntId);
@@ -208,28 +201,23 @@ controls.addEventListener('start', () => {
   camGoalTarget = null;
 });
 
-// --- Mouse & Touch Raycasting ---
+// --- Mouse & Touch Raycasting (ants only; Mirá is strictly invisible) ---
 const raycaster = new THREE.Raycaster();
 const pointer = new THREE.Vector2();
 let pointerDownPos = { x: 0, y: 0 };
 let hoveredAntId = null;
 
-function pickSceneTarget(clientX, clientY) {
+function pickAntAt(clientX, clientY) {
   const rect = renderer.domElement.getBoundingClientRect();
   pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
   pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
   raycaster.setFromCamera(pointer, camera);
 
-  const gHits = raycaster.intersectObjects(goddess.root.children, true);
-  if (gHits.some((h) => h.object?.userData?.isGoddess || h.object?.parent?.userData?.isGoddess)) {
-    return { type: 'goddess' };
-  }
-
   const hits = raycaster.intersectObjects(colony.antGroup.children, true);
   for (const h of hits) {
     let node = h.object;
     while (node) {
-      if (node.userData && node.userData.antId) return { type: 'ant', id: node.userData.antId };
+      if (node.userData && node.userData.antId) return node.userData.antId;
       node = node.parent;
     }
   }
@@ -237,15 +225,8 @@ function pickSceneTarget(clientX, clientY) {
 }
 
 renderer.domElement.addEventListener('pointermove', (e) => {
-  if (e.pointerType === 'touch') return; // skip hover tag on touch screens
-  const hit = pickSceneTarget(e.clientX, e.clientY);
-  if (hit?.type === 'goddess') {
-    hoveredAntId = null;
-    hud.updateHoverTag({ name: 'Mirá', isLost: false, identity: { casteLabel: 'Deusa' } }, e.clientX, e.clientY);
-    renderer.domElement.style.cursor = 'pointer';
-    return;
-  }
-  hoveredAntId = hit?.id || null;
+  if (e.pointerType === 'touch') return;
+  hoveredAntId = pickAntAt(e.clientX, e.clientY);
   const ant = hoveredAntId ? colony.getAntById(hoveredAntId) : null;
   hud.updateHoverTag(ant, e.clientX, e.clientY);
   renderer.domElement.style.cursor = ant ? 'pointer' : 'grab';
@@ -258,9 +239,8 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
 renderer.domElement.addEventListener('pointerup', (e) => {
   const moved = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
   if (moved < 9) {
-    const hit = pickSceneTarget(e.clientX, e.clientY);
-    if (hit?.type === 'goddess') hud.openGoddess();
-    else if (hit?.type === 'ant') selectAnt(hit.id, false);
+    const id = pickAntAt(e.clientX, e.clientY);
+    if (id) selectAnt(id, false);
   }
 });
 
@@ -285,7 +265,7 @@ window.addEventListener('resize', () => {
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
 
-// --- Main Loop (smooth, zero wasted DOM churn) ---
+// --- Main Loop (locked at natural 1× speed) ---
 let lastTime = performance.now();
 let simTime = 0;
 let uiAccum = 0;
@@ -296,18 +276,12 @@ function animate(now) {
   const rawDt = Math.min(0.05, (now - lastTime) * 0.001);
   lastTime = now;
 
-  const dt = rawDt * worldState.timeScale;
-  simTime += dt > 0 ? dt : rawDt * 0.15;
-
-  if (dt > 0) {
-    worldState.update(dt);
-    pheromones.update(dt, worldState);
-    predator.update(dt, simTime);
-    colony.update(dt, simTime);
-  }
-
-  const focusAnt = selectedAntId ? colony.getAntById(selectedAntId) : colony.ants[0];
-  goddess.update(rawDt, simTime, focusAnt ? focusAnt.pos : null);
+  simTime += rawDt;
+  worldState.update(rawDt);
+  pheromones.update(rawDt, worldState);
+  predator.update(rawDt, simTime);
+  colony.update(rawDt, simTime);
+  goddess.update(rawDt);
 
   terrarium.updateEcology(worldState, simTime);
   environment.update(rawDt, simTime, worldState);

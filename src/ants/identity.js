@@ -157,6 +157,13 @@ export function createAntIdentity(index, caste, forcedName = null) {
     antennaCurl: 0.85 + r(14) * 0.35
   };
 
+  // Individual physical attributes (innate strength & endurance matching caste + genetics)
+  const baseStrength = caste === 'soldada' ? 84 : caste === 'escavadora' ? 76 : caste === 'rainha' ? 68 : caste === 'forrageira' ? 62 : 52;
+  const physical = {
+    forca: Math.round(Math.min(98, Math.max(40, baseStrength + (r(16) - 0.5) * 22))),
+    resistencia: Number((0.8 + r(17) * 0.42).toFixed(2))
+  };
+
   return {
     id: `ant_${index}_${seed.toString(16).slice(0, 5)}`,
     name,
@@ -164,6 +171,7 @@ export function createAntIdentity(index, caste, forcedName = null) {
     casteLabel: meta.label,
     skin,
     personality,
+    physical,
     archetype: synthesizeArchetype(personality, caste),
     quirk: caste === 'rainha'
       ? 'Sente qualquer vibração nas paredes da Câmara Real antes de todas.'

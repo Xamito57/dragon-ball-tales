@@ -19,7 +19,6 @@ const ICONS = {
   compass: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>`,
   food: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="13" r="7"/><path d="M12 6c0-2 2-4 4-4"/></svg>`,
   close: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M18 6L6 18M6 6l12 12"/></svg>`,
-  pause: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>`,
   dl: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>`
 };
 
@@ -72,11 +71,7 @@ export function createHUD(root, callbacks) {
       <div id="masthead-pulse" class="masthead-pulse"></div>
     </header>
 
-    <div class="mobile-speed-pill">
-      <button class="tool-btn" data-speed-mob="cycle" id="btn-mob-speed" aria-label="Velocidade">1×</button>
-    </div>
-
-    <!-- Desktop top-right controls -->
+    <!-- Desktop top-right controls (strictly natural 1× simulation) -->
     <div class="control-rail desktop-only">
       <nav class="tool-row" aria-label="Câmera e lentes">
         <button class="tool-btn is-active" data-cam="close">${ICONS.cam}<span>Perto</span></button>
@@ -89,11 +84,6 @@ export function createHUD(root, callbacks) {
         <button class="tool-btn is-ir" data-lens="infrared">${ICONS.thermal}<span>IV</span></button>
       </nav>
       <div class="tool-row">
-        <button class="tool-btn" data-speed="0" title="Pausar">${ICONS.pause}</button>
-        <button class="tool-btn is-active" data-speed="1">1×</button>
-        <button class="tool-btn" data-speed="2">2×</button>
-        <button class="tool-btn" data-speed="4">4×</button>
-        <span class="tool-divider"></span>
         <button class="tool-btn" id="btn-labels">${ICONS.tag}<span>Rótulos</span></button>
         <button class="tool-btn" id="btn-roster">${ICONS.colony}<span>Colônia</span></button>
         <button class="tool-btn" id="btn-world">${ICONS.world}<span>Mundo</span></button>
@@ -288,11 +278,8 @@ export function createHUD(root, callbacks) {
   let lastArchiveRef = null;
   let selectedFileId = null;
   let lastInspectedSignature = '';
-  let mobSpeedIdx = 1;
-  const speeds = [0, 1, 2, 4];
   let currentLens = 'natural';
   const lensOrder = ['natural', 'pheromone', 'infrared'];
-
   const bubbleNodes = new Map(); // id -> { el, lastHtml }
   const goddessMessages = [
     { role: 'mira', text: 'Vejo tudo e leio o arquivo de cada formiga. Diga o que quer saber ou inserir.' }
@@ -345,14 +332,6 @@ export function createHUD(root, callbacks) {
     callbacks.onLens(currentLens);
   });
 
-  root.querySelector('#btn-mob-speed').addEventListener('click', (e) => {
-    mobSpeedIdx = (mobSpeedIdx + 1) % speeds.length;
-    const spd = speeds[mobSpeedIdx];
-    e.currentTarget.textContent = spd === 0 ? 'II' : `${spd}×`;
-    root.querySelectorAll('[data-speed]').forEach((b) => b.classList.toggle('is-active', Number(b.dataset.speed) === spd));
-    callbacks.onSpeed(spd);
-  });
-
   root.querySelectorAll('[data-cam]').forEach((btn) => {
     btn.addEventListener('click', () => {
       root.querySelectorAll('[data-cam]').forEach((b) => b.classList.toggle('is-active', b.dataset.cam === btn.dataset.cam));
@@ -367,16 +346,6 @@ export function createHUD(root, callbacks) {
       root.querySelectorAll('[data-lens]').forEach((b) => b.classList.toggle('is-active', b.dataset.lens === currentLens));
       callbacks.onLens(currentLens);
       if (openSheet === 'cam') setSheet(null);
-    });
-  });
-
-  root.querySelectorAll('[data-speed]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const spd = Number(btn.dataset.speed);
-      mobSpeedIdx = Math.max(0, speeds.indexOf(spd));
-      root.querySelector('#btn-mob-speed').textContent = spd === 0 ? 'II' : `${spd}×`;
-      root.querySelectorAll('[data-speed]').forEach((b) => b.classList.toggle('is-active', Number(b.dataset.speed) === spd));
-      callbacks.onSpeed(spd);
     });
   });
 
@@ -576,7 +545,11 @@ export function createHUD(root, callbacks) {
     elInspector.classList.toggle('shifted-left', openSheet === 'roster' || openSheet === 'goddess');
 
     const b = ant.getBubble();
-    const sig = `${ant.id}|${isFollowing}|${b.text}|${ant.task}|${ant.carrying}|${Math.round(ant.hunger)}|${Math.round(ant.fatigue)}|${Math.round(ant.hp)}|${openSheet}`;
+    const fome = ant.getHungerPct();
+    const sede = Math.round(ant.thirst || 0);
+    const esforco = Math.round(ant.effort || 0);
+    const paceLabel = ant.getPaceLabel();
+    const sig = `${ant.id}|${isFollowing}|${b.text}|${ant.task}|${ant.carrying}|${fome}|${sede}|${esforco}|${paceLabel}|${Math.round(ant.fatigue)}|${Math.round(ant.hp)}|${Math.round(ant.stress)}|${openSheet}`;
     if (sig === lastInspectedSignature) return;
     lastInspectedSignature = sig;
 
@@ -591,7 +564,7 @@ export function createHUD(root, callbacks) {
         ${buildAntPortraitSVG(ant.identity)}
         <div class="insp-ident">
           <div class="insp-name">${ant.name}</div>
-          <div class="insp-role">${ant.identity.casteLabel} · ${ant.getMoodLabel()}</div>
+          <div class="insp-role">${ant.identity.casteLabel} · ${paceLabel}</div>
           <div class="insp-archetype">${TASK_LABELS[ant.task] || ant.task}${carryText}</div>
         </div>
         <button class="icon-close" id="close-inspector">${ICONS.close}</button>
@@ -603,12 +576,15 @@ export function createHUD(root, callbacks) {
           <button class="follow-btn ${isFollowing ? 'is-active' : ''}" id="btn-follow-ant">${isFollowing ? 'Seguindo' : 'Seguir'}</button>
         </div>
       </div>
-      <div class="insp-section-title">Corpo</div>
+      <div class="insp-section-title">Físico</div>
       <div class="stat-grid two-col">
-        ${meter('Saciedade', ant.hunger, 'var(--amber)')}
+        ${meter('Fome', fome, fome > 65 ? 'var(--alarm)' : 'var(--amber)')}
+        ${meter('Sede', sede, sede > 65 ? 'var(--alarm)' : 'var(--water)')}
+        ${meter('Força', ant.strength, '#d67d47')}
+        ${meter('Esforço', esforco, esforco > 70 ? 'var(--alarm)' : '#e5ac44')}
         ${meter('Cansaço', ant.fatigue, ant.fatigue > 72 ? 'var(--alarm)' : 'var(--clay)')}
         ${meter('Saúde', ant.hp, 'var(--moss)')}
-        ${meter('Estresse', ant.stress, ant.stress > 60 ? 'var(--alarm)' : 'var(--water)')}
+        ${meter('Estresse', ant.stress, ant.stress > 60 ? 'var(--alarm)' : '#8d9cb5')}
       </div>
       <div class="insp-section-title">Personalidade</div>
       <div class="stat-grid two-col">

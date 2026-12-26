@@ -140,10 +140,16 @@ export class AntAgent {
     this.wanderingPos = null;
 
     // Individual physiological & conscious state
-    this.hunger = 72 + Math.random() * 24;
-    this.fatigue = 8 + Math.random() * 24;
+    this.hunger = 72 + Math.random() * 24;   // internal satiety (100 = full); getHungerPct() = fome (0..100)
+    this.thirst = 12 + Math.random() * 20;   // sede (0 = hidratada, 100 = muita sede)
+    this.effort = 8;                         // nível de esforço atual (0..100)
+    this.fatigue = 8 + Math.random() * 20;   // cansaço acumulado (0..100)
     this.hp = 92 + Math.random() * 8;
     this.stress = Math.random() * 14;
+    this.strength = identity.physical ? identity.physical.forca : 65;
+    this.endurance = identity.physical ? identity.physical.resistencia : 1.0;
+    this.pace = 'andando'; // 'devagar' | 'andando' | 'correndo'
+    this.paceTimer = 3 + Math.random() * 4;
     this.isLost = false;
     this.carrying = null;
     this.task = this.caste === 'rainha' ? 'ROYAL' : 'EXPLORE';
@@ -174,6 +180,42 @@ export class AntAgent {
     this.mesh.root.rotation.y = this.yaw;
   }
 
+  getHungerPct() {
+    return Math.round(Math.max(0, Math.min(100, 100 - this.hunger)));
+  }
+
+  getPaceLabel() {
+    if (this.speed < 0.26) return 'Parada';
+    if (this.pace === 'correndo') return 'Correndo';
+    if (this.pace === 'devagar') return 'Devagar';
+    return 'Andando';
+  }
+
+  decidePace(worldState) {
+    const p = this.identity.personality;
+    // Urgent situations push ants to run unless physically exhausted!
+    if (this.fatigue > 78 || this.hp < 45) {
+      this.pace = 'devagar';
+    } else if (this.task === 'DEFEND' || this.task === 'EVACUATE_BROOD' || this.task === 'RESCUE') {
+      this.pace = this.fatigue < 86 ? 'correndo' : 'andando';
+    } else if (this.task === 'REST' || this.task === 'ROYAL' || this.task === 'NURSE_BROOD') {
+      this.pace = 'devagar';
+    } else {
+      const energy = 100 - this.fatigue;
+      const runUrge = (energy / 100) * 0.55 + p.diligencia * 0.25 + p.coragem * 0.15 + (worldState.rainIntensity > 0.35 ? 0.18 : 0);
+      if (this.carrying && this.strength < 58) {
+        this.pace = Math.random() < 0.5 ? 'devagar' : 'andando';
+      } else if (runUrge > 0.84 && Math.random() < 0.42) {
+        this.pace = 'correndo';
+      } else if (energy < 42 || Math.random() < 0.24) {
+        this.pace = 'devagar';
+      } else {
+        this.pace = 'andando';
+      }
+    }
+    this.paceTimer = 4 + Math.random() * 5;
+  }
+
   getBubble() {
     if (this.bubbleText) return { text: this.bubbleText, kind: this.bubbleKind };
     if (this.isLost) return { text: 'Sem trilha...', kind: 'thought' };
@@ -182,6 +224,9 @@ export class AntAgent {
     if (this.task === 'TROPHALLAXIS') return { text: 'Toma néctar', kind: 'speech' };
     if (this.task === 'GREET_QUEEN') return { text: 'Tudo firme?', kind: 'speech' };
     if (this.task === 'EVACUATE_BROOD') return { text: 'Água subindo!', kind: 'thought' };
+    if (this.thirst > 68 && this.task !== 'DRINK') return { text: 'Muita sede', kind: 'thought' };
+    if (this.getHungerPct() > 70 && this.task !== 'CARRY_FOOD') return { text: 'Muita fome', kind: 'thought' };
+    if (this.fatigue > 78 && this.task !== 'REST') return { text: 'Exausta...', kind: 'thought' };
     if (this.task === 'EXCAVATE') return { text: this.carrying === 'clay' ? 'Barro fora' : 'Barro solto', kind: 'thought' };
     if (this.task === 'CLEAR_BLOCK') return { text: 'Puxa folha', kind: 'thought' };
     if (this.task === 'CLEAN_WASTE') return { text: 'Pro lixão', kind: 'thought' };
@@ -219,6 +264,7 @@ export class AntAgent {
     if (this.task === 'DEFEND') return 'Determinada';
     if (this.stress > 65) return 'Inquieta';
     if (this.fatigue > 72) return 'Exausta';
+    if (this.thirst > 68) return 'Com sede';
     if (this.hunger < 30) return 'Com fome';
     if (this.hp < 55) return 'Ferida';
     return this.identity.personality.sociabilidade > 0.65 ? 'Acolhedora' : 'Autônoma';
@@ -338,6 +384,16 @@ export class AntAgent {
       return;
     }
 
+    if (this.thirst > 72 && !this.carrying) {
+      this.task = 'DRINK';
+      this.setRoute('S_DEW_POOL', worldState, pheromones);
+      this.taskTimer = 5;
+      this.decision = 'Estou com muita sede; subindo até a poça de orvalho.';
+      this.thought = 'Preciso beber água agora antes que falte fôlego.';
+      this.whisperTimer = 5;
+      return;
+    }
+
     // Crisis 1: Predator (bold ants confront; cautious ants hide or warn companion)
     if (predator.active && predator.phase !== 'retreat') {
       const brave = (this.caste === 'soldada' ? 0.85 : 0.25) + p.coragem * 0.65;
@@ -447,16 +503,25 @@ export class AntAgent {
       return;
     }
 
-    // Free-will utility scoring modulated by personality, weather, and colony reality
+    // Free-will utility scoring modulated by personality, weather, physiology, and colony reality
     const scores = {
       FORAGE: (isSmallColony ? 0.95 : this.caste === 'forrageira' ? 1.0 : 0.35) + (1 - worldState.foodStore / 110) * 0.65 + p.curiosidade * 0.35,
       TEND_FUNGUS: (isSmallColony ? 0.65 : this.caste === 'jardineira' ? 1.0 : 0.22) + (1 - worldState.fungusHealth / 95) * 0.8 + p.diligencia * 0.2,
       NURSE_BROOD: (isSmallColony ? 0.55 : this.caste === 'baba' ? 1.0 : 0.18) + p.sociabilidade * 0.4,
       CLEAN_WASTE: (this.caste === 'faxineira' ? 0.8 : 0.22) + worldState.moldLevel * 0.9,
-      DRINK: (worldState.weather === 'heat' ? 0.72 : 0.26),
+      DRINK: (worldState.weather === 'heat' ? 0.55 : 0.16) + (this.thirst / 100) * 1.15 + (this.thirst > 58 ? 0.48 : 0),
       EXPLORE: (isSmallColony ? 0.62 : 0.3) + p.curiosidade * 0.7,
       GREET_QUEEN: (isSmallColony ? 0.58 : 0.22) + p.sociabilidade * 0.42
     };
+
+    if (this.thirst > 60) {
+      scores.FORAGE *= 0.7;
+      scores.EXPLORE *= 0.6;
+    }
+    if (this.fatigue > 62) {
+      scores.FORAGE *= 0.75;
+      scores.EXPLORE *= 0.55;
+    }
 
     if (worldState.rainIntensity > 0.55) {
       scores.FORAGE *= 0.45 + p.coragem * 0.4;
@@ -639,11 +704,32 @@ export class AntAgent {
     }
 
     if (this.caste !== 'rainha') {
-      const exertion = this.task === 'REST' ? -0.9 : this.carrying ? 1.3 : 0.68;
-      this.fatigue = Math.max(0, Math.min(100, this.fatigue + dt * exertion * (1.2 - p.diligencia * 0.35)));
-      this.hunger = Math.max(0, Math.min(100, this.hunger - dt * 0.38));
-      this.stress = Math.max(0, Math.min(100, this.stress - dt * (this.task === 'REST' ? 3.5 : 0.8)));
+      this.paceTimer -= dt;
+      if (this.paceTimer <= 0) this.decidePace(worldState);
+
+      const loadFactor = this.carrying ? (1.28 - this.strength / 260) : 0;
+      const paceEffort = this.pace === 'correndo' ? 38 : this.pace === 'devagar' ? 8 : 18;
+      const slopeEffort = this.pitch > 0.2 ? 26 * this.pitch : 0;
+      const combatEffort = this.task === 'DEFEND' ? 42 : 0;
+      const targetEffort = this.task === 'REST'
+        ? 4
+        : Math.min(100, Math.max(4, paceEffort + loadFactor * 36 + slopeEffort + combatEffort));
+      this.effort += (targetEffort - this.effort) * Math.min(1, dt * 1.4);
+
+      const heatThirst = worldState.weather === 'heat' ? 0.65 : worldState.rainIntensity > 0.3 ? 0.08 : 0.28;
+      this.thirst = Math.max(0, Math.min(100, this.thirst + dt * (heatThirst + this.effort * 0.008)));
+      this.hunger = Math.max(0, Math.min(100, this.hunger - dt * (0.28 + this.effort * 0.006)));
+
+      const fatigueRate = this.task === 'REST'
+        ? -2.8
+        : ((this.effort / 45) / this.endurance) * (1.2 - p.diligencia * 0.28);
+      this.fatigue = Math.max(0, Math.min(100, this.fatigue + dt * fatigueRate));
+      this.stress = Math.max(0, Math.min(100, this.stress - dt * (this.task === 'REST' ? 3.5 : 0.7)));
       if (this.task === 'REST') this.hp = Math.min(100, this.hp + dt * 3.8);
+    } else {
+      this.effort = 12;
+      this.thirst = Math.max(0, Math.min(100, this.thirst + dt * 0.14));
+      this.hunger = Math.max(0, Math.min(100, this.hunger - dt * 0.18));
     }
 
     // Autonomous spiral navigation when lost
@@ -694,7 +780,7 @@ export class AntAgent {
         const dx = predator.pos.x - this.pos.x;
         const dz = predator.pos.z - this.pos.z;
         const d = Math.hypot(dx, dz) + 1e-4;
-        const spd = meta.speed * 1.18;
+        const spd = meta.speed * (this.fatigue > 80 ? 0.85 : 1.48);
         if (d > 0.72) {
           this.pos.x += (dx / d) * spd * dt;
           this.pos.z += (dz / d) * spd * dt;
@@ -741,7 +827,9 @@ export class AntAgent {
       const na = NODES[this.edgeFrom];
       const nb = NODES[this.edgeTo];
       const len = Math.max(0.6, Math.hypot(nb.x - na.x, nb.y - na.y, nb.z - na.z));
-      const baseSpeed = (this.caste === 'rainha' ? 1.15 : meta.speed) * (this.carrying ? 0.85 : 1.0) * (this.hp < 50 ? 0.72 : 1.0);
+      const paceMult = this.pace === 'correndo' ? 1.58 : this.pace === 'devagar' ? 0.56 : 1.0;
+      const carrySlow = this.carrying ? Math.max(0.58, 0.72 + (this.strength / 420)) : 1.0;
+      const baseSpeed = (this.caste === 'rainha' ? 1.15 : meta.speed) * paceMult * carrySlow * (this.hp < 50 ? 0.72 : 1.0);
       const rainSlow = !this.activeEdge.tunnel ? 1 - worldState.rainIntensity * 0.25 : 1.0;
       const moveSpeed = baseSpeed * rainSlow;
 
@@ -1007,8 +1095,14 @@ export class AntAgent {
     }
 
     if (this.task === 'DRINK' && node === 'S_DEW_POOL') {
-      this.hunger = Math.min(100, this.hunger + 14);
+      this.thirst = Math.max(0, this.thirst - 68);
+      this.hunger = Math.min(100, this.hunger + 10);
       this.stress = Math.max(0, this.stress - 14);
+      this.bubbleKind = 'thought';
+      this.bubbleText = 'Água fria';
+      this.thought = 'Que água boa! Deu até ânimo pra continuar.';
+      this.whisperTimer = 4.2;
+      this.remember('Bebeu água na poça de orvalho.', clock);
       this.taskTimer = 2.0;
       return;
     }

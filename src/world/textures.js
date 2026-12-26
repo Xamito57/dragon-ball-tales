@@ -90,25 +90,25 @@ export function createCutawayTextures(width = 768, height = 420) {
       const grain = hash2(px * 0.7, py * 0.7);
       const stratum = Math.sin(y * 3.8 + fbm2(x * 0.45, y * 0.6, 2) * 3.2) * 0.5 + 0.5;
 
-      // Cavity factor: 0 on flat cut face, 1 deep inside chamber/tunnel
-      const inCavity = Math.max(0, Math.min(1, sdf / 0.68));
-      const edgeLip = Math.exp(-Math.pow((sdf - 0.04) * 5.2, 2)); // slight sunlit dry clay edge
+      // Cavity factor: 0 on solid impassable wall, 1 deep inside open walkable tunnel/chamber
+      const inCavity = Math.max(0, Math.min(1, sdf / 0.45));
+      const edgeLip = Math.exp(-Math.pow((sdf - 0.03) * 7.5, 2)); // crisp sunlit bevel showing tunnel wall boundary
 
-      let r = layer.base[0] * (1 - inCavity * 0.42) + layer.dark[0] * (inCavity * 0.42);
-      let g = layer.base[1] * (1 - inCavity * 0.42) + layer.dark[1] * (inCavity * 0.42);
-      let b = layer.base[2] * (1 - inCavity * 0.42) + layer.dark[2] * (inCavity * 0.42);
+      let r = layer.base[0] * (1 - inCavity * 0.68) + 22 * (inCavity * 0.68);
+      let g = layer.base[1] * (1 - inCavity * 0.68) + 12 * (inCavity * 0.68);
+      let b = layer.base[2] * (1 - inCavity * 0.68) + 9 * (inCavity * 0.68);
 
-      // Blend horizontal clay bands & fine humus/ochre variegation
+      // Blend horizontal clay bands & fine humus/ochre variegation on solid wall
       const mod = 0.8 + n1 * 0.34 + (stratum - 0.5) * 0.14 + (grain - 0.5) * 0.11;
       r *= mod;
       g *= mod * (layer.horizon === 1 ? 0.96 : 1.0);
       b *= mod * (layer.horizon === 2 ? 0.94 : 1.0);
 
-      // Slightly warm compressed lip along tunnel rims where ants walk & pack clay
-      if (edgeLip > 0.05 && inCavity < 0.75) {
-        r += edgeLip * 26 * (1 - inCavity * 0.5);
-        g += edgeLip * 16 * (1 - inCavity * 0.5);
-        b += edgeLip * 8 * (1 - inCavity * 0.5);
+      // Crisp warm sunlit rim along the exact open/closed soil edge so paths read in 1 glance
+      if (edgeLip > 0.05 && inCavity < 0.7) {
+        r += edgeLip * 42 * (1 - inCavity * 0.4);
+        g += edgeLip * 26 * (1 - inCavity * 0.4);
+        b += edgeLip * 14 * (1 - inCavity * 0.4);
       }
 
       // Quartz/pebble flecks more common in Horizonte B & C

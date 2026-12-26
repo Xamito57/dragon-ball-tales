@@ -9,7 +9,8 @@ import {
   EDGES,
   getSurfaceY,
   evalCutawaySDF,
-  evalTunnelCurve
+  evalTunnelCurve,
+  evalTunnelFloorPose
 } from './constants.js';
 import {
   createCutawayTextures,
@@ -407,16 +408,62 @@ export function buildTerrariumWorld(scene) {
     worldGroup.add(collar);
   });
 
-  // Coherent walkable clay floor shelves carved seamlessly inside tunnels & chambers (exact match to brain.js!)
-  const shelfMat = new THREE.MeshStandardMaterial({ color: 0x6f3924, roughness: 0.96 });
+  // Coherent walkable clay floor shelves carved seamlessly inside chambers & every tunnel!
+  const shelfMat = new THREE.MeshStandardMaterial({ color: 0xa66b46, roughness: 0.94 });
+  const shaftTrackMat = new THREE.MeshStandardMaterial({ color: 0x8d5536, roughness: 0.95 });
   for (const ch of CHAMBERS) {
     const ledge = new THREE.Mesh(
-      new THREE.BoxGeometry(ch.rx * 1.48, 0.12, 1.05),
+      new THREE.BoxGeometry(ch.rx * 1.56, 0.14, 1.08),
       shelfMat
     );
-    ledge.position.set(ch.x, ch.y + ch.floorOffset * 0.94 - 0.06, ch.z);
+    ledge.position.set(ch.x, ch.y + ch.floorOffset * 0.94 - 0.07, ch.z);
     ledge.receiveShadow = true;
     worldGroup.add(ledge);
+  }
+
+  // Exact world-space flat ribbon builder (zero scale distortion — aligns pixel-for-pixel with ant feet!)
+  const makeRibbon = (pts, halfWidth, mat) => {
+    const verts = [];
+    const indices = [];
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i];
+      verts.push(p.x, p.y, p.z - halfWidth, p.x, p.y, p.z + halfWidth);
+      if (i < pts.length - 1) {
+        const a = i * 2;
+        indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+    g.setIndex(indices);
+    g.computeVertexNormals();
+    const m = new THREE.Mesh(g, mat);
+    m.receiveShadow = true;
+    return m;
+  };
+  shelfMat.side = THREE.DoubleSide;
+  shaftTrackMat.side = THREE.DoubleSide;
+
+  for (const edge of EDGES) {
+    if (edge.tunnel) {
+      const pts = [];
+      for (let i = 0; i <= 10; i++) {
+        const p = evalTunnelFloorPose(edge, i / 10);
+        pts.push({ x: p.x, y: p.y + 0.005, z: p.z });
+      }
+      worldGroup.add(makeRibbon(pts, edge.surfaceEntry ? 0.24 : 0.34, edge.surfaceEntry ? shaftTrackMat : shelfMat));
+    } else {
+      const na = NODES[edge.a];
+      const nb = NODES[edge.b];
+      const pts = [];
+      for (let i = 0; i <= 8; i++) {
+        const t = i / 8;
+        const x = na.x + (nb.x - na.x) * t;
+        const z = na.z + (nb.z - na.z) * t;
+        pts.push({ x, y: getSurfaceY(x, z) + 0.025, z });
+      }
+      worldGroup.add(makeRibbon(pts, 0.22, shaftTrackMat));
+    }
   }
 
   // --- 6. Dynamic Interactive Ecological Props ---
@@ -591,9 +638,10 @@ export function buildTerrariumWorld(scene) {
   puddleMesh.scale.set(1.2, 1, 0.86);
   worldGroup.add(puddleMesh);
 
-  // 6h. Tunnel Collapse Rubble Visuals (created on demand per edge)
+  // 6h. Tunnel Collapse Full-Section Earth Seals (clearly shows blocked / impassable tunnels!)
   const rubbleMap = new Map();
-  const rubbleMat = new THREE.MeshStandardMaterial({ color: 0x7c3e26, roughness: 0.96 });
+  const rubbleMat = new THREE.MeshStandardMaterial({ color: 0x4b2416, roughness: 0.98 });
+  const rubbleRimMat = new THREE.MeshStandardMaterial({ color: 0xb85c38, roughness: 0.94 });
   function ensureRubbleVisual(edgeId, severity) {
     let group = rubbleMap.get(edgeId);
     if (severity <= 0.01) {
@@ -608,13 +656,16 @@ export function buildTerrariumWorld(scene) {
       if (!edge) return;
       const mid = evalTunnelCurve(edge, 0.5);
       group = new THREE.Group();
-      group.position.set(mid.x, mid.y - 0.15, mid.z + 0.15);
-      for (let i = 0; i < 8; i++) {
-        const clod = new THREE.Mesh(new THREE.DodecahedronGeometry(0.18 + (i % 3) * 0.06, 0), rubbleMat);
+      group.position.set(mid.x, mid.y, mid.z + 0.18);
+      for (let i = 0; i < 10; i++) {
+        const clod = new THREE.Mesh(
+          new THREE.DodecahedronGeometry(0.24 + (i % 3) * 0.08, 0),
+          i % 3 === 0 ? rubbleRimMat : rubbleMat
+        );
         clod.position.set(
-          Math.sin(i * 1.9) * 0.38,
-          (i % 4) * 0.12 - 0.14,
-          Math.cos(i * 2.1) * 0.25
+          Math.sin(i * 1.7) * 0.34,
+          ((i / 9) - 0.5) * edge.r * 1.55,
+          Math.cos(i * 2.1) * 0.22
         );
         group.add(clod);
       }
@@ -705,14 +756,14 @@ export function buildTerrariumWorld(scene) {
     puddleMesh.scale.set(1.2 * pScale, 1, 0.86 * pScale);
     puddleMesh.visible = state.puddleLevel > 0.05;
 
-    // Entrance obstacle (wind-blown leaf over S_MOUND_LIP)
+    // Entrance obstacle (wind-blown leaf centered squarely over S_MOUND_LIP when blocked)
     const obs = state.entranceBlock;
     entranceObstacle.visible = obs > 0.02;
     if (entranceObstacle.visible) {
       const lip = NODES.S_MOUND_LIP;
-      const slide = (1 - obs) * 1.7;
-      entranceObstacle.position.set(lip.x - 0.72 - slide, lip.y + 0.12, lip.z + 0.35);
-      entranceObstacle.rotation.y = 0.35 + slide * 0.6;
+      const slide = (1 - obs) * 1.85;
+      entranceObstacle.position.set(lip.x - 0.35 - slide, lip.y + 0.1, lip.z + 0.04);
+      entranceObstacle.rotation.y = 0.22 + slide * 0.55;
     }
 
     // Tunnel collapses
