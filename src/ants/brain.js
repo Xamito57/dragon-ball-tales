@@ -439,9 +439,56 @@ export class AntAgent {
       return;
     }
 
-    // Crisis 3: Tunnel collapse (pioneer notices & clears on her own!)
+    // Urgent biological survival: if critically hungry or thirsty while hauling non-egg cargo, drop cargo & care for self
+    if (this.carrying && this.carrying !== 'egg' && (this.hunger < 22 || this.thirst > 84)) {
+      this.carrying = null;
+      this.bubbleKind = 'thought';
+      this.bubbleText = this.thirst > 84 ? 'Muita sede' : 'Muita fome';
+      this.whisperTimer = 4;
+      if (this.thirst > 84) {
+        this.task = 'DRINK';
+        this.setRoute('S_DEW_POOL', worldState, pheromones);
+      } else {
+        this.task = 'TROPHALLAXIS';
+        this.setRoute(worldState.foodStore > 3 ? 'C1' : 'S_FOOD_FRUIT', worldState, pheromones);
+      }
+      return;
+    }
+
+    // Finish carried item BEFORE accepting new excavation/leaf jobs (prevents carrying clay forever!)
+    if (this.carrying === 'food' || this.carrying === 'seed' || this.carrying === 'honeydew') {
+      this.task = 'CARRY_FOOD';
+      this.setRoute('C1', worldState, pheromones);
+      this.decision = 'Guardando o que conquistei na despensa seca.';
+      this.thought = 'Consegui carregar isso até aqui. Dá um orgulho danado.';
+      return;
+    }
+    if (this.carrying === 'clay') {
+      this.task = 'EXCAVATE';
+      const dump = worldState.entranceBlock > 0.2 ? 'S_EAST_LIP' : 'S_MOUND_LIP';
+      this.setRoute(dump, worldState, pheromones);
+      this.decision = 'Levando a terra solta para fora do formigueiro.';
+      this.thought = 'Cada grão que sai abre espaço pra vivermos melhor.';
+      return;
+    }
+    if (this.carrying === 'waste') {
+      this.task = 'CLEAN_WASTE';
+      this.setRoute('S_MIDDEN', worldState, pheromones);
+      this.decision = 'Afastando o bolor da despensa para manter o ninho limpo.';
+      this.thought = 'Lugar de lixo é longe de onde dormimos.';
+      return;
+    }
+    if (this.carrying === 'water') {
+      this.task = 'TEND_FUNGUS';
+      this.setRoute('C2', worldState, pheromones);
+      this.decision = 'Hidratando a horta com a gota que trouxe da poça.';
+      this.thought = 'Se o fungo ficar forte, a colônia inteira aguenta qualquer estiagem.';
+      return;
+    }
+
+    // Crisis 3: Tunnel collapse (only when hands are free!)
     const collapsedEdges = Object.entries(worldState.collapses).filter(([, sev]) => sev > 0.12);
-    if (collapsedEdges.length > 0 && (isSmallColony || this.caste === 'escavadora' || p.diligencia > 0.52 || Math.random() < 0.35)) {
+    if (collapsedEdges.length > 0 && !this.carrying && (isSmallColony || this.caste === 'escavadora' || p.diligencia > 0.52 || Math.random() < 0.35)) {
       const [edgeId] = collapsedEdges[Math.floor(Math.random() * collapsedEdges.length)];
       const edge = EDGE_MAP[edgeId];
       if (edge) {
@@ -457,7 +504,7 @@ export class AntAgent {
     }
 
     // Crisis 4: Blocked entrance leaf
-    if (worldState.entranceBlock > 0.18 && (isSmallColony || this.caste === 'escavadora' || p.diligencia > 0.5)) {
+    if (worldState.entranceBlock > 0.18 && !this.carrying && (isSmallColony || this.caste === 'escavadora' || p.diligencia > 0.5)) {
       this.task = 'CLEAR_BLOCK';
       this.setRoute('S_MOUND_LIP', worldState, pheromones);
       this.decision = 'Vou subir e arrastar aquela folha seca da entrada.';
@@ -479,36 +526,6 @@ export class AntAgent {
         : `Não gosto de ver ${lostFriend.name} sem trilha lá fora na superfície.`;
       this.whisperTimer = 6.5;
       this.taskTimer = 7;
-      return;
-    }
-
-    // Finish carried item on her own initiative
-    if (this.carrying === 'food' || this.carrying === 'seed' || this.carrying === 'honeydew') {
-      this.task = 'CARRY_FOOD';
-      this.setRoute('C1', worldState, pheromones);
-      this.decision = 'Guardando o que conquistei na despensa seca.';
-      this.thought = 'Consegui carregar isso até aqui. Dá um orgulho danado.';
-      return;
-    }
-    if (this.carrying === 'clay') {
-      this.task = 'EXCAVATE';
-      this.setRoute('S_MOUND_LIP', worldState, pheromones);
-      this.decision = 'Levando a terra solta até o alto do monte.';
-      this.thought = 'Cada grão que sai abre espaço pra vivermos melhor.';
-      return;
-    }
-    if (this.carrying === 'waste') {
-      this.task = 'CLEAN_WASTE';
-      this.setRoute('S_MIDDEN', worldState, pheromones);
-      this.decision = 'Afastando o bolor da despensa para manter o ninho limpo.';
-      this.thought = 'Lugar de lixo é longe de onde dormimos.';
-      return;
-    }
-    if (this.carrying === 'water') {
-      this.task = 'TEND_FUNGUS';
-      this.setRoute('C2', worldState, pheromones);
-      this.decision = 'Hidratando a horta com a gota que trouxe da poça.';
-      this.thought = 'Se o fungo ficar forte, a colônia inteira aguenta qualquer estiagem.';
       return;
     }
 
@@ -1049,11 +1066,11 @@ export class AntAgent {
           delete worldState.collapses[this.targetEdgeId];
           logEvent(`${this.name} reabriu o túnel ${label} sozinha.`, 'repair', { antId: this.id });
         }
-        this.setRoute('S_MOUND_LIP', worldState, pheromones);
+        this.setRoute(worldState.entranceBlock > 0.2 ? 'S_EAST_LIP' : 'S_MOUND_LIP', worldState, pheromones);
         this.thought = 'Um torrão a menos obstruindo nosso caminho.';
         return;
       }
-      if (this.carrying === 'clay' && node === 'S_MOUND_LIP') {
+      if (this.carrying === 'clay' && (node === 'S_MOUND_LIP' || node === 'S_EAST_LIP' || node === 'S_WEST_LIP')) {
         this.carrying = null;
         this.taskTimer = 1.4;
         return;
