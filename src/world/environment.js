@@ -45,10 +45,15 @@ export function buildEnvironment(scene, terrarium) {
       uniform float uInfrared;
       varying vec3 vWorldPos;
       void main() {
-        float h = normalize(vWorldPos).y;
-        vec3 col = h >= 0.0
-          ? mix(uHorizonColor, uTopColor, pow(clamp(h * 1.45, 0.0, 1.0), 0.72))
-          : mix(uHorizonColor, uBottomColor, pow(clamp(-h * 2.2, 0.0, 1.0), 0.58));
+        vec3 dir = normalize(vWorldPos);
+        float h = dir.y;
+        float ridge = 0.025 + sin(dir.x * 5.2 + dir.z * 3.1) * 0.018 + sin(dir.x * 11.4 - dir.z * 7.8) * 0.008;
+        float hShifted = h - ridge * smoothstep(0.35, -0.05, abs(h));
+        vec3 col = hShifted >= 0.0
+          ? mix(uHorizonColor, uTopColor, pow(clamp(hShifted * 1.4, 0.0, 1.0), 0.7))
+          : mix(uHorizonColor * 0.78, uBottomColor, pow(clamp(-hShifted * 2.1, 0.0, 1.0), 0.56));
+        float mist = exp(-pow(h * 7.5, 2.0)) * 0.14;
+        col += uHorizonColor * mist;
         if (uInfrared > 0.5) {
           float lum = dot(col, vec3(0.299, 0.587, 0.114));
           col = mix(vec3(0.06, 0.02, 0.12), vec3(0.24, 0.08, 0.22), lum);

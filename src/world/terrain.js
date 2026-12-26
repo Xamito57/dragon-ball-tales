@@ -238,7 +238,7 @@ export function buildTerrariumWorld(scene) {
   const glassLipMat = new THREE.MeshBasicMaterial({
     color: 0xcfe2dc,
     transparent: true,
-    opacity: 0.28
+    opacity: 0.36
   });
   const leftGlassEdge = new THREE.Mesh(new THREE.BoxGeometry(0.05, 13.4, 0.06), glassLipMat);
   leftGlassEdge.position.set(WORLD.minX + 0.02, WORLD.bottomY + 6.7, WORLD.glassZ);
@@ -496,17 +496,17 @@ export function buildTerrariumWorld(scene) {
     if (dist < 0.06) return;
 
     if (pt.y > ch.y + ch.ry * 0.14) {
-      // Roof/high-wall entry: vertical/curved clay chute hugging the recessed back wall cleanly down to the floor!
-      const steps = 6;
+      // Roof/high-wall entry: smoothly flared vertical clay chute hugging the recessed wall cleanly down to the floor!
+      const steps = 8;
       const verts = [];
       const idx = [];
-      const hw = 0.18;
       for (let s = 0; s <= steps; s++) {
-        const u = -0.08 + (s / steps) * 1.1;
+        const u = -0.1 + (s / steps) * 1.12;
+        const clampU = Math.max(0, Math.min(1, u));
+        const hw = 0.23 - clampU * 0.055;
         const cx = pt.x + (fx - pt.x) * u;
         const cy = pt.y + (fy - pt.y) * u;
         const cz = Math.min(pt.z - 0.04, getExactCavityZ(cx, cy) + 0.12);
-        const clampU = Math.max(0, Math.min(1, u));
         const zBack = cz + (ch.z - 0.08 - cz) * clampU;
         verts.push(cx - hw, cy, zBack, cx + hw, cy, zBack);
         if (s < steps) {
