@@ -5,7 +5,7 @@
 // Uses InstancedMesh batching (<10 draw calls total!) for silky 60 FPS on desktop & mobile.
 
 import * as THREE from 'three';
-import { WORLD, getSurfaceY } from './constants.js';
+import { WORLD, getSurfaceY, sampleSoilLayer } from './constants.js';
 
 function mulberry32(seed) {
   let a = seed >>> 0;
@@ -23,20 +23,17 @@ function smoothstep(edge0, edge1, x) {
   return t * t * (3 - 2 * t);
 }
 
-// Compute seamless open-world height around the cutaway slab without ever intersecting inside it
+// Compute seamless open-world height around the cutaway slab (strictly for z <= WORLD.frontZ)
 export function getOpenWorldY(x, z) {
   const inX = Math.max(WORLD.minX - x, 0, x - WORLD.maxX);
   const behindZ = Math.max(0, WORLD.minZ - z);
-  const frontZ = Math.max(0, z - WORLD.frontZ);
 
   // Clamp reference coordinate to the nest slab perimeter so outer terrain meets the rim seamlessly
   const cx = Math.max(WORLD.minX, Math.min(WORLD.maxX, x));
   const cz = Math.max(WORLD.minZ, Math.min(WORLD.frontZ, z));
   const edgeY = getSurfaceY(cx, cz);
 
-  const distBack = behindZ;
-  const distSide = inX;
-  const distOut = Math.hypot(distSide, distBack);
+  const distOut = Math.hypot(inX, behindZ);
 
   // Wide rolling Cerrado plains & distant flat-topped chapada mesas
   const wave1 = Math.sin(x * 0.042 + 0.7) * Math.cos(z * 0.036 - 0.4) * 3.8;
@@ -53,19 +50,20 @@ export function getOpenWorldY(x, z) {
 
   const naturalH = wave1 + wave2 + wave3 + backRidge + sideHills + creekDip;
   const blendOut = smoothstep(0, 14, distOut);
-  let y = edgeY * (1 - blendOut) + (edgeY * 0.3 + naturalH) * blendOut;
+  return edgeY * (1 - blendOut) + (edgeY * 0.3 + naturalH) * blendOut;
+}
 
-  // Sunken wide amphitheater in front of the glass window so subterranean chambers stay 100% open!
-  if (z > WORLD.frontZ - 0.4) {
-    const frontDrop = smoothstep(WORLD.frontZ - 0.4, WORLD.frontZ + 6.5, z);
-    // Widen the open viewing corridor along the front cone so zoomed-out & side views stay crystal clear
-    const halfClear = 17.5 + frontZ * 1.15;
-    const corridorMask = 1 - smoothstep(halfClear, halfClear + 14, Math.abs(x));
-    const apronY = WORLD.bottomY - 1.2 - Math.min(8, frontZ * 0.05) + Math.sin(x * 0.08) * 0.45;
-    y = y * (1 - frontDrop * corridorMask) + apronY * (frontDrop * corridorMask);
+// Build monotonically increasing axis coordinates that hit exact slab boundary lines with zero gap
+function buildAxisSamples(ranges) {
+  const pts = [];
+  for (const [start, end, step] of ranges) {
+    const count = Math.max(1, Math.round((end - start) / step));
+    for (let i = 0; i < count; i++) {
+      pts.push(start + ((end - start) * i) / count);
+    }
   }
-
-  return y;
+  pts.push(ranges[ranges.length - 1][1]);
+  return pts;
 }
 
 export function buildOpenWorld(scene) {
@@ -73,73 +71,88 @@ export function buildOpenWorld(scene) {
   const group = new THREE.Group();
   group.name = 'cerrado-open-world';
 
-  // --- 1. Massive Continuous Sculpted Terrain (240 x 210) with vertex biome tinting ---
-  const W = 240;
-  const D = 210;
-  const segX = 96;
-  const segZ = 84;
-  const geo = new THREE.PlaneGeometry(W, D, segX, segZ);
-  geo.rotateX(-Math.PI / 2);
+  // --- 1. Exact-Aligned Continuous Cerrado Terrain (240 wide x 133 deep, strictly z <= WORLD.frontZ) ---
+  // Exact cuts at x = -16, x = +16, z = -8.6, and z = +5.2 ensure zero overlap or gap with the cutaway slab
+  // and guarantee ZERO terrain vertices ever protrude in front of the glass window.
+  const xs = buildAxisSamples([
+    [-120, -40, 5],
+    [-40, WORLD.minX, 2],
+    [WORLD.minX, WORLD.maxX, 2],
+    [WORLD.maxX, 40, 2],
+    [40, 120, 5]
+  ]);
+  const zs = buildAxisSamples([
+    [-128, -40, 5.5],
+    [-40, WORLD.minZ, 2.2],
+    [WORLD.minZ, WORLD.frontZ, 2.3]
+  ]);
 
-  const pos = geo.attributes.position;
-  const colors = new Float32Array(pos.count * 3);
+  const nx = xs.length;
+  const nz = zs.length;
+  const positions = new Float32Array(nx * nz * 3);
+  const colors = new Float32Array(nx * nz * 3);
   const tmpC = new THREE.Color();
   const cTerraRoxa = new THREE.Color(0x6e3723);
   const cDrySavanna = new THREE.Color(0x7c5433);
   const cGrassPatch = new THREE.Color(0x526133);
   const cMesaRock = new THREE.Color(0x884c35);
   const cTrail = new THREE.Color(0x9a6540);
-  const cTrenchFloor = new THREE.Color(0x281c16);
 
-  const zCenter = -24; // Shift back so horizon stretches far behind & wide on both flanks!
+  for (let iz = 0; iz < nz; iz++) {
+    const z = zs[iz];
+    for (let ix = 0; ix < nx; ix++) {
+      const x = xs[ix];
+      const idx = iz * nx + ix;
+      const y = getOpenWorldY(x, z);
+      positions[idx * 3] = x;
+      positions[idx * 3 + 1] = y;
+      positions[idx * 3 + 2] = z;
+
+      // Subtle winding dirt trails heading out West & East into the open Cerrado
+      const trailLeftZ = -2.2 + Math.sin((x + 16) * 0.07) * 8.5 - (x + 16) * 0.12;
+      const trailRightZ = 0.8 + Math.sin((x - 16) * 0.06) * 9.0 - (x - 16) * 0.16;
+      const onTrail = (x < -15.5 && Math.abs(z - trailLeftZ) < 1.9) || (x > 15.5 && Math.abs(z - trailRightZ) < 2.1);
+
+      const n = Math.sin(x * 0.11 + z * 0.09) * 0.5 + 0.5;
+      if (onTrail) {
+        tmpC.copy(cTrail);
+      } else if (y > 8.5) {
+        tmpC.copy(cMesaRock).lerp(cTerraRoxa, 0.35);
+      } else if (n > 0.56) {
+        tmpC.copy(cGrassPatch).lerp(cDrySavanna, 0.38);
+      } else {
+        tmpC.copy(cTerraRoxa).lerp(cDrySavanna, n * 0.85);
+      }
+      colors[idx * 3] = tmpC.r;
+      colors[idx * 3 + 1] = tmpC.g;
+      colors[idx * 3 + 2] = tmpC.b;
+    }
+  }
+
   const rawIdx = [];
-
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i);
-    const z = pos.getZ(i) + zCenter;
-    let y = getOpenWorldY(x, z);
-
-    // Push vertices strictly inside the cutaway slab well below bedrock so they never z-fight the glass/chambers
-    const insideSlab = x > WORLD.minX + 0.05 && x < WORLD.maxX - 0.05 && z > WORLD.minZ + 0.05 && z < WORLD.frontZ + 0.25;
-    if (insideSlab) {
-      y = WORLD.bottomY - 0.9;
+  const eps = 1e-3;
+  for (let iz = 0; iz < nz - 1; iz++) {
+    const z0 = zs[iz];
+    const z1 = zs[iz + 1];
+    for (let ix = 0; ix < nx - 1; ix++) {
+      const x0 = xs[ix];
+      const x1 = xs[ix + 1];
+      // Skip exact terrarium footprint rectangle so the ant nest top surface shows untouched
+      if (x0 >= WORLD.minX - eps && x1 <= WORLD.maxX + eps && z0 >= WORLD.minZ - eps && z1 <= WORLD.frontZ + eps) {
+        continue;
+      }
+      const a = iz * nx + ix;
+      const b = a + 1;
+      const c = (iz + 1) * nx + ix;
+      const d = c + 1;
+      rawIdx.push(a, c, b, b, c, d);
     }
-    pos.setXYZ(i, x, y, z);
-
-    // Subtle winding dirt trails heading out West & East into the open Cerrado
-    const trailLeftZ = -2.2 + Math.sin((x + 16) * 0.07) * 8.5 - (x + 16) * 0.12;
-    const trailRightZ = 0.8 + Math.sin((x - 16) * 0.06) * 9.0 - (x - 16) * 0.16;
-    const onTrail = (x < -15.5 && Math.abs(z - trailLeftZ) < 1.9) || (x > 15.5 && Math.abs(z - trailRightZ) < 2.1);
-
-    const n = Math.sin(x * 0.11 + z * 0.09) * 0.5 + 0.5;
-    if (y < WORLD.bottomY - 0.2) {
-      tmpC.copy(cTrenchFloor);
-    } else if (onTrail) {
-      tmpC.copy(cTrail);
-    } else if (y > 8.5) {
-      tmpC.copy(cMesaRock).lerp(cTerraRoxa, 0.35);
-    } else if (n > 0.56) {
-      tmpC.copy(cGrassPatch).lerp(cDrySavanna, 0.38);
-    } else {
-      tmpC.copy(cTerraRoxa).lerp(cDrySavanna, n * 0.85);
-    }
-    colors[i * 3] = tmpC.r;
-    colors[i * 3 + 1] = tmpC.g;
-    colors[i * 3 + 2] = tmpC.b;
   }
 
-  // Drop triangles whose corners are strictly inside the terrarium cavity so the front window is razor-clean
-  const srcIdx = geo.getIndex();
-  for (let t = 0; t < srcIdx.count; t += 3) {
-    const a = srcIdx.getX(t);
-    const b = srcIdx.getX(t + 1);
-    const c = srcIdx.getX(t + 2);
-    const ya = pos.getY(a), yb = pos.getY(b), yc = pos.getY(c);
-    if (ya < WORLD.bottomY - 0.5 && yb < WORLD.bottomY - 0.5 && yc < WORLD.bottomY - 0.5) continue;
-    rawIdx.push(a, b, c);
-  }
-  geo.setIndex(rawIdx);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geo.setIndex(rawIdx);
   geo.computeVertexNormals();
 
   const groundMat = new THREE.MeshStandardMaterial({
@@ -151,6 +164,101 @@ export function buildOpenWorld(scene) {
   const groundMesh = new THREE.Mesh(geo, groundMat);
   groundMesh.receiveShadow = true;
   group.add(groundMesh);
+
+  // --- 1b. Stratified Geological Front Flanks (strictly at z = WORLD.frontZ, |x| >= 16) ---
+  // Continues the red-earth soil horizons smoothly left and right of the glass window down to the valley floor
+  const floorY = WORLD.bottomY - 0.86; // Flush under baseSlab bottom (-13.25)
+  const flankPos = [];
+  const flankCol = [];
+  const flankIdx = [];
+  const vRows = 10;
+
+  const appendFlankStrip = (sliceXs) => {
+    const baseVertex = flankPos.length / 3;
+    const cols = sliceXs.length;
+    for (let r = 0; r <= vRows; r++) {
+      const tv = r / vRows; // 0 = top rim, 1 = valley floor
+      for (let i = 0; i < cols; i++) {
+        const x = sliceXs[i];
+        const topY = getOpenWorldY(x, WORLD.frontZ);
+        const y = topY + (floorY - topY) * tv;
+        // Keep exact contact at |x|=16, tiny organic recess behind z=5.2 further out (never protruding forward!)
+        const distFromGlass = Math.max(0, Math.abs(x) - WORLD.maxX);
+        const strataRecess = -Math.min(0.42, distFromGlass * 0.03) * (0.25 + 0.75 * Math.sin(tv * Math.PI)) * (0.5 + 0.5 * Math.sin(y * 1.1 + x * 0.14));
+        flankPos.push(x, y, WORLD.frontZ + strataRecess);
+
+        const layer = sampleSoilLayer(x, y, topY);
+        const grit = 0.86 + Math.sin(x * 0.37 + y * 2.1) * 0.08 + Math.cos(x * 0.13 - y * 0.9) * 0.06;
+        // Gently dim downward & outward so the warmly lit cutaway window stays the visual focal point
+        const aoBottom = 1.0 - smoothstep(0.55, 1.0, tv) * 0.52;
+        const sideFade = 1.0 - smoothstep(22, 95, Math.abs(x)) * 0.24;
+        const k = grit * aoBottom * sideFade;
+        tmpC.setRGB(
+          (layer.base[0] / 255) * k,
+          (layer.base[1] / 255) * k,
+          (layer.base[2] / 255) * k
+        );
+        flankCol.push(tmpC.r, tmpC.g, tmpC.b);
+      }
+    }
+    for (let r = 0; r < vRows; r++) {
+      for (let i = 0; i < cols - 1; i++) {
+        const a = baseVertex + r * cols + i;
+        const b = a + 1;
+        const c = a + cols;
+        const d = c + 1;
+        flankIdx.push(a, c, b, b, c, d);
+      }
+    }
+  };
+
+  appendFlankStrip(xs.filter((x) => x <= WORLD.minX + eps));
+  appendFlankStrip(xs.filter((x) => x >= WORLD.maxX - eps));
+
+  const flankGeo = new THREE.BufferGeometry();
+  flankGeo.setAttribute('position', new THREE.Float32BufferAttribute(flankPos, 3));
+  flankGeo.setAttribute('color', new THREE.Float32BufferAttribute(flankCol, 3));
+  flankGeo.setIndex(flankIdx);
+  flankGeo.computeVertexNormals();
+
+  const flankMat = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.96,
+    metalness: 0.01,
+    side: THREE.DoubleSide
+  });
+  const flankMesh = new THREE.Mesh(flankGeo, flankMat);
+  flankMesh.receiveShadow = true;
+  group.add(flankMesh);
+
+  // --- 1c. Wide Recessed Front Valley Floor (flush under baseSlab, eliminates black bottom edge) ---
+  const apronGeo = new THREE.PlaneGeometry(280, 128, 36, 16);
+  apronGeo.rotateX(-Math.PI / 2);
+  const aPos = apronGeo.attributes.position;
+  const aCol = new Float32Array(aPos.count * 3);
+  const cFloorNear = new THREE.Color(0x281c16);
+  const cFloorFar = new THREE.Color(0x3f2c22);
+  for (let i = 0; i < aPos.count; i++) {
+    const ax = aPos.getX(i);
+    const az = aPos.getZ(i) + (WORLD.frontZ + 62);
+    const micro = Math.sin(ax * 0.06 + az * 0.05) * 0.08 * smoothstep(20, 48, Math.hypot(ax, az - WORLD.frontZ));
+    aPos.setXYZ(i, ax, floorY + micro, az);
+    const f = smoothstep(8, 90, az - WORLD.frontZ + Math.abs(ax) * 0.35);
+    tmpC.copy(cFloorNear).lerp(cFloorFar, f * 0.85);
+    aCol[i * 3] = tmpC.r;
+    aCol[i * 3 + 1] = tmpC.g;
+    aCol[i * 3 + 2] = tmpC.b;
+  }
+  apronGeo.setAttribute('color', new THREE.BufferAttribute(aCol, 3));
+  apronGeo.computeVertexNormals();
+  const apronMat = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.98,
+    metalness: 0.0
+  });
+  const apronMesh = new THREE.Mesh(apronGeo, apronMat);
+  apronMesh.receiveShadow = true;
+  group.add(apronMesh);
 
   // Subtle distant water gleam along the shallow creek bed behind the hills
   const creekGeo = new THREE.PlaneGeometry(160, 7.5, 24, 1);
@@ -182,9 +290,8 @@ export function buildOpenWorld(scene) {
   const treeSpecs = [];
   for (let attempt = 0; attempt < 260 && treeSpecs.length < 44; attempt++) {
     const x = (rand() - 0.5) * 190;
-    const z = -105 + rand() * 116; // Keep strictly behind z = +11
-    if (x > -20.5 && x < 20.5 && z > -13.5) continue; // Respect exact nest & front view!
-    if (z > 2 && Math.abs(x) < 28) continue;
+    const z = -105 + rand() * 106.2; // Keep strictly behind z = +1.2 so canopies never overhang the glass cut
+    if (x > -20.5 && x < 20.5 && z > -13.5) continue; // Respect exact nest bounds
     const y = getOpenWorldY(x, z);
     if (y < -1.2) continue;
     if (treeSpecs.some((t) => Math.hypot(t.x - x, t.z - z) < 7.5)) continue;
@@ -244,9 +351,8 @@ export function buildOpenWorld(scene) {
 
   for (let i = 0; i < 420; i++) {
     const x = (rand() - 0.5) * 175;
-    const z = -90 + rand() * 98;
+    const z = -90 + rand() * 94.4; // Keep strictly behind z = +4.4 on upper hills
     if (x > -17.2 && x < 17.2 && z > -9.4) continue; // Outside nest slab
-    if (z > 4.5 && Math.abs(x) < 22) continue;
     const y = getOpenWorldY(x, z);
     if (y < -2.0) continue;
     dummy.position.set(x, y - 0.06, z);
@@ -274,9 +380,8 @@ export function buildOpenWorld(scene) {
   const rockList = [];
   for (let i = 0; i < 82; i++) {
     const x = (rand() - 0.5) * 185;
-    const z = -95 + rand() * 102;
+    const z = -95 + rand() * 99.0; // Keep strictly behind z = +4.0 on upper hills
     if (x > -18.5 && x < 18.5 && z > -10.5) continue;
-    if (z > 4.0 && Math.abs(x) < 24) continue;
     const y = getOpenWorldY(x, z);
     if (y < -3.0) continue;
     const sx = 0.65 + rand() * 2.2;
@@ -284,6 +389,20 @@ export function buildOpenWorld(scene) {
     const sz = 0.65 + rand() * 1.8;
     dummy.position.set(x, y - sy * 0.25, z);
     dummy.rotation.set(rand() * 0.5, rand() * Math.PI, rand() * 0.5);
+    dummy.scale.set(sx, sy, sz);
+    dummy.updateMatrix();
+    rockList.push(dummy.matrix.clone());
+  }
+  // Low talus stones resting cleanly along the base of the geological flanks (well outside glass view)
+  for (let i = 0; i < 18; i++) {
+    const side = i % 2 === 0 ? -1 : 1;
+    const x = side * (18.5 + rand() * 52);
+    const z = WORLD.frontZ + 0.8 + rand() * 3.8;
+    const sx = 0.5 + rand() * 1.25;
+    const sy = 0.28 + rand() * 0.42;
+    const sz = 0.45 + rand() * 0.95;
+    dummy.position.set(x, floorY + sy * 0.32, z);
+    dummy.rotation.set(rand() * 0.3, rand() * Math.PI, rand() * 0.3);
     dummy.scale.set(sx, sy, sz);
     dummy.updateMatrix();
     rockList.push(dummy.matrix.clone());
@@ -348,6 +467,8 @@ export function buildOpenWorld(scene) {
   function setLensMode(mode) {
     if (mode === 'infrared') {
       groundMat.color.setHex(0x6b325c);
+      flankMat.color.setHex(0x6b325c);
+      apronMat.color.setHex(0x522548);
       trunkMat.color.setHex(0x3a1c3a);
       ipeMat.color.setHex(0xffc966);
       canopyGreenMat.color.setHex(0x9a4874);
@@ -356,6 +477,8 @@ export function buildOpenWorld(scene) {
       creekMat.color.setHex(0x4f78d8);
     } else if (mode === 'pheromone') {
       groundMat.color.setHex(0x9e9188);
+      flankMat.color.setHex(0x9e9188);
+      apronMat.color.setHex(0x7d746e);
       trunkMat.color.setHex(0x3c2e26);
       ipeMat.color.setHex(0xb89642);
       canopyGreenMat.color.setHex(0x425238);
@@ -364,6 +487,8 @@ export function buildOpenWorld(scene) {
       creekMat.color.setHex(0x3b6e82);
     } else {
       groundMat.color.setHex(0xffffff);
+      flankMat.color.setHex(0xffffff);
+      apronMat.color.setHex(0xffffff);
       trunkMat.color.setHex(0x4b3324);
       ipeMat.color.setHex(0xdca539);
       canopyGreenMat.color.setHex(0x4f6d36);

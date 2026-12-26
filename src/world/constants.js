@@ -444,8 +444,8 @@ export const CAMERA_PRESETS = {
   overview: {
     id: 'overview',
     label: 'Corte Geral',
-    pos: [3.2, 5.2, 46.5],
-    target: [-0.6, -2.5, -2.0]
+    pos: [2.6, 3.6, 44.5],
+    target: [-0.6, -2.9, -1.5]
   },
   surface: {
     id: 'surface',

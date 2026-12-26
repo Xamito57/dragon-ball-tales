@@ -57,12 +57,12 @@ function getPresetPose(presetId) {
   const vTan = Math.tan(THREE.MathUtils.degToRad(getCamFov() * 0.5));
   const hTan = vTan * aspect;
   if (presetId === 'overview') {
-    // Fit the full 32-unit wide ant nest + open Cerrado margins cleanly edge-to-edge on any portrait phone!
-    const neededDist = Math.max(58, 17.8 / hTan + 2.5);
+    // Fit the full 32-unit wide ant nest + open Cerrado flank margins cleanly edge-to-edge on any portrait phone!
+    const neededDist = Math.max(60, 18.8 / hTan + 3.5);
     return {
       ...base,
-      pos: [0.0, 4.2, Math.min(110, neededDist)],
-      target: [0.0, -2.8, 0.5]
+      pos: [0.0, 3.4, Math.min(115, neededDist)],
+      target: [0.0, -3.1, 0.5]
     };
   }
   if (presetId === 'surface') {
