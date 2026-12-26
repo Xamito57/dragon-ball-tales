@@ -367,6 +367,13 @@ export class AntAgent {
       return;
     }
 
+    const recordMind = () => {
+      if (ctx.archive) {
+        ctx.archive.append(this, 'pensamento', this.thought, worldState, this.currentNodeId);
+        ctx.archive.append(this, 'decisao', this.decision, worldState, this.currentNodeId);
+      }
+    };
+
     // Physiological self-care
     if (this.fatigue > 78 || this.hp < 44) {
       this.task = 'REST';
@@ -378,6 +385,7 @@ export class AntAgent {
         ? 'Machuquei a pata... vou me recolher até melhorar.'
         : 'Meu corpo pediu descanso. Vou encostar na argila quentinha um pouco.';
       this.whisperTimer = 5.5;
+      recordMind();
       return;
     }
 
@@ -390,6 +398,7 @@ export class AntAgent {
         : 'A despensa está baixa; decidi subir atrás de fruta.';
       this.thought = 'Estou com fome de verdade. Ninguém trabalha bem de estômago vazio.';
       this.whisperTimer = 5;
+      recordMind();
       return;
     }
 
@@ -400,6 +409,7 @@ export class AntAgent {
       this.decision = 'Estou com muita sede; subindo até a poça de orvalho.';
       this.thought = 'Preciso beber água agora antes que falte fôlego.';
       this.whisperTimer = 5;
+      recordMind();
       return;
     }
 
@@ -413,6 +423,8 @@ export class AntAgent {
         this.decision = `Escolhi encarar o ${predator.species.name} agora antes que ele encontre o olheiro.`;
         this.thought = `Medo eu tenho, mas não vou deixar esse ${predator.species.name} chegar perto da Dona Amália.`;
         this.whisperTimer = 7;
+        recordMind();
+        if (ctx.archive) ctx.archive.append(this, 'fala', 'Pra trás!', worldState, this.currentNodeId);
         return;
       }
       this.task = 'REST';
@@ -420,6 +432,7 @@ export class AntAgent {
       this.decision = 'Julguei arriscado demais enfrentar sozinha; vou avisar lá embaixo.';
       this.thought = `Aquele ${predator.species.name} é grande demais pra mim agora. Vou recuar.`;
       this.whisperTimer = 6;
+      recordMind();
       return;
     }
 
@@ -436,6 +449,7 @@ export class AntAgent {
       this.thought = 'A água tá subindo sem pedir licença. Vou agir logo.';
       this.whisperTimer = 6;
       this.taskTimer = 6;
+      recordMind();
       return;
     }
 
@@ -499,6 +513,7 @@ export class AntAgent {
         this.thought = 'Se ninguém mexer nesse barro ele só piora. Vou puxar eu mesma.';
         this.whisperTimer = 6;
         this.taskTimer = 7;
+        recordMind();
         return;
       }
     }
@@ -511,6 +526,7 @@ export class AntAgent {
       this.thought = 'O ar abafou aqui dentro. Quero ver a luz lá fora de novo.';
       this.whisperTimer = 6;
       this.taskTimer = 6;
+      recordMind();
       return;
     }
 
@@ -526,6 +542,7 @@ export class AntAgent {
         : `Não gosto de ver ${lostFriend.name} sem trilha lá fora na superfície.`;
       this.whisperTimer = 6.5;
       this.taskTimer = 7;
+      recordMind();
       return;
     }
 
@@ -836,22 +853,27 @@ export class AntAgent {
       }
     }
 
-    // Real conscious encounter & dialogue when passing close to a nestmate
-    for (const other of ants) {
-      if (other.id === this.id) continue;
-      if (other.pos.distanceTo(this.pos) < 1.15) {
-        if (!this.carrying && this.hunger < 44 && other.hunger > 62) {
-          this.hunger = Math.min(100, this.hunger + 34);
-          other.hunger = Math.max(35, other.hunger - 14);
-          this.addBond(other, 0.16);
-          other.addBond(this, 0.16);
-          this.task = 'TROPHALLAXIS';
-          this.taskTimer = 1.6;
-          this.thought = `${other.name} percebeu minha fome e dividiu néctar.`;
-          this.whisperTimer = 5;
-          this.remember(`Compartilhou néctar com ${other.name}.`, worldState.getFormattedClock());
-        } else {
-          this.converseWith(other, worldState, ants, logEvent, ctx.archive);
+    // Real conscious encounter & dialogue when passing close to a nestmate (fast culling for 40-ant mode!)
+    const canShare = !this.carrying && this.hunger < 44;
+    if (this.socialCooldown <= 0 || canShare) {
+      for (const other of ants) {
+        if (other.id === this.id) continue;
+        if (Math.abs(other.pos.x - this.pos.x) > 1.15 || Math.abs(other.pos.y - this.pos.y) > 1.15) continue;
+        if (other.pos.distanceTo(this.pos) < 1.15) {
+          if (canShare && other.hunger > 62) {
+            this.hunger = Math.min(100, this.hunger + 34);
+            other.hunger = Math.max(35, other.hunger - 14);
+            this.addBond(other, 0.16);
+            other.addBond(this, 0.16);
+            this.task = 'TROPHALLAXIS';
+            this.taskTimer = 1.6;
+            this.thought = `${other.name} percebeu minha fome e dividiu néctar.`;
+            this.whisperTimer = 5;
+            this.remember(`Compartilhou néctar com ${other.name}.`, worldState.getFormattedClock());
+            if (ctx.archive) ctx.archive.append(this, 'fala', 'Toma néctar', worldState, this.currentNodeId, other.name);
+          } else if (this.socialCooldown <= 0) {
+            this.converseWith(other, worldState, ants, logEvent, ctx.archive);
+          }
         }
       }
     }
