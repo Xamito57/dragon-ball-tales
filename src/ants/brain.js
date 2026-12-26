@@ -72,8 +72,8 @@ function findPath(startId, goalId, worldState, pheromones, ant) {
       let cost = Math.hypot(nb.x - na.x, nb.y - na.y, nb.z - na.z);
 
       const collapse = worldState.collapses[edge.id] || 0;
-      if (collapse > 0.25 && !(ant.task === 'EXCAVATE' && ant.targetEdgeId === edge.id)) {
-        cost += 28 * collapse;
+      if (collapse > 0.15 && !(ant.task === 'EXCAVATE' && ant.targetEdgeId === edge.id)) {
+        cost += 220 * collapse;
       }
 
       if ((edge.a === 'S_MOUND_LIP' || edge.b === 'S_MOUND_LIP') && worldState.entranceBlock > 0.25) {
@@ -272,6 +272,7 @@ export class AntAgent {
   }
 
   setRoute(goalId, worldState, pheromones) {
+    this.retreatingFromEdgeId = null;
     this.targetNodeId = goalId;
     this.path = findPath(this.currentNodeId, goalId, worldState, pheromones, this);
     if (this.path.length > 1) {
@@ -853,8 +854,9 @@ export class AntAgent {
       this.speed = moveSpeed;
 
       // Physically stop right in front of collapse rubble instead of walking through rocks!
+      // Guard with retreatingFromEdgeId so reversing edgeT (0.34 -> 0.66) never re-triggers in an infinite ping-pong!
       const colSev = worldState.collapses[this.activeEdge.id] || 0;
-      if (colSev > 0.15 && this.edgeT >= 0.34) {
+      if (colSev > 0.15 && this.edgeT >= 0.34 && this.retreatingFromEdgeId !== this.activeEdge.id) {
         const origin = this.edgeFrom;
         const blocked = this.edgeTo;
         if (this.task === 'EXCAVATE' && !this.carrying) {
@@ -875,6 +877,7 @@ export class AntAgent {
           this.edgeFrom = blocked;
           this.edgeTo = origin;
           this.edgeT = 1 - Math.min(0.66, this.edgeT);
+          this.retreatingFromEdgeId = this.activeEdge.id;
         } else {
           // Turn back smoothly to origin before choosing a detour (zero teleport)
           this.targetNodeId = origin;
@@ -882,6 +885,7 @@ export class AntAgent {
           this.edgeFrom = blocked;
           this.edgeTo = origin;
           this.edgeT = 1 - Math.min(0.66, this.edgeT);
+          this.retreatingFromEdgeId = this.activeEdge.id;
           this.bubbleKind = 'thought';
           this.bubbleText = 'Bloqueado!';
           this.whisperTimer = 3.2;
@@ -930,6 +934,7 @@ export class AntAgent {
       }
 
       if (this.edgeT >= 1) {
+        this.retreatingFromEdgeId = null;
         this.currentNodeId = this.edgeTo;
         this.path.shift();
         if (this.path.length > 1) {
