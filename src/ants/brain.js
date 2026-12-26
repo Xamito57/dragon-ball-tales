@@ -289,7 +289,8 @@ export class AntAgent {
   senseEnvironment(worldState, predator, ants) {
     const isSmallColony = ants.length <= 4;
     if (predator.active && predator.phase !== 'retreat') {
-      return `Percebe vibrações pesadas: há um ${predator.species.name} rondando a superfície.`;
+      const art = predator.species.fem ? 'uma' : 'um';
+      return `Percebe vibrações pesadas: há ${art} ${predator.species.name} rondando a superfície.`;
     }
     if (worldState.rainIntensity > 0.35) {
       return 'Ouve gotas batendo no vidro e sente a terra ficando úmida e fria.';
@@ -415,13 +416,14 @@ export class AntAgent {
 
     // Crisis 1: Predator (bold ants confront; cautious ants hide or warn companion)
     if (predator.active && predator.phase !== 'retreat') {
+      const f = predator.species.fem;
       const brave = (this.caste === 'soldada' ? 0.85 : 0.25) + p.coragem * 0.65;
       if (brave > 0.58 && this.hp > 45) {
         this.task = 'DEFEND';
         this.setRoute('S_FOOD_FRUIT', worldState, pheromones);
         this.taskTimer = 8;
-        this.decision = `Escolhi encarar o ${predator.species.name} agora antes que ele encontre o olheiro.`;
-        this.thought = `Medo eu tenho, mas não vou deixar esse ${predator.species.name} chegar perto da Dona Amália.`;
+        this.decision = `Escolhi encarar ${f ? 'a' : 'o'} ${predator.species.name} agora antes que ${f ? 'ela' : 'ele'} encontre o olheiro.`;
+        this.thought = `Medo eu tenho, mas não vou deixar ${f ? 'essa' : 'esse'} ${predator.species.name} chegar perto da Dona Amália.`;
         this.whisperTimer = 7;
         recordMind();
         if (ctx.archive) ctx.archive.append(this, 'fala', 'Pra trás!', worldState, this.currentNodeId);
@@ -430,7 +432,7 @@ export class AntAgent {
       this.task = 'REST';
       this.setRoute('C4', worldState, pheromones);
       this.decision = 'Julguei arriscado demais enfrentar sozinha; vou avisar lá embaixo.';
-      this.thought = `Aquele ${predator.species.name} é grande demais pra mim agora. Vou recuar.`;
+      this.thought = `${f ? 'Aquela' : 'Aquele'} ${predator.species.name} é grande demais pra mim agora. Vou recuar.`;
       this.whisperTimer = 6;
       recordMind();
       return;
@@ -845,7 +847,7 @@ export class AntAgent {
           this.yaw = Math.atan2(-dz, dx);
           this.speed = 0.4;
           if (this.activeEdge) pheromones.deposit(this.activeEdge.id, 'alarm', 0.45 * dt);
-          this.thought = `Vou espantar esse ${predator.species.name} agora mesmo!`;
+          this.thought = `Vou espantar ${predator.species.fem ? 'essa' : 'esse'} ${predator.species.name} agora mesmo!`;
           this.whisperTimer = 4;
         }
         this.syncMesh(dt, time);

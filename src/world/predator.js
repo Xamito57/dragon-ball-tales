@@ -6,9 +6,9 @@ import * as THREE from 'three';
 import { getSurfaceY, NODES } from './constants.js';
 
 const SPECIES = [
-  { name: 'Besouro Cascudo', color: 0x1e2c26, accent: 0x4b7561, legs: 6, hp: 100, speed: 1.55, scale: 1.15 },
-  { name: 'Aranha-de-Jardim', color: 0x4e3927, accent: 0xa17648, legs: 8, hp: 85, speed: 2.1, scale: 1.0 },
-  { name: 'Lacraia de Folha', color: 0x7c3621, accent: 0xc97b3e, legs: 10, hp: 110, speed: 1.85, scale: 1.08 }
+  { name: 'Besouro Cascudo', fem: false, color: 0x1e2c26, accent: 0x4b7561, legs: 6, hp: 100, speed: 1.55, scale: 1.15 },
+  { name: 'Aranha-de-Jardim', fem: true, color: 0x4e3927, accent: 0xa17648, legs: 8, hp: 85, speed: 2.1, scale: 1.0 },
+  { name: 'Lacraia de Folha', fem: true, color: 0x7c3621, accent: 0xc97b3e, legs: 10, hp: 110, speed: 1.85, scale: 1.08 }
 ];
 
 export class PredatorSystem {

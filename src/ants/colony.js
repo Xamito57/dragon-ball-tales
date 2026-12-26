@@ -134,7 +134,8 @@ export class ColonyManager {
     }
 
     if (this.predator.active && this.predator.phase !== 'retreat') {
-      ant.perception = `Sente o alarme vibrando nas paredes: um ${this.predator.species.name} ronda lá fora.`;
+      const art = this.predator.species.fem ? 'uma' : 'um';
+      ant.perception = `Sente o alarme vibrando nas paredes: ${art} ${this.predator.species.name} ronda lá fora.`;
       ant.decision = 'Vou avaliar se enfrento ou reforço a guarda da entrada.';
       ant.thought = 'Cheguei numa hora agitada... que tensão no ar.';
     } else if (Object.keys(this.worldState.collapses).length > 0) {
