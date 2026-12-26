@@ -1066,8 +1066,9 @@ export class AntAgent {
         const prevX = this.pos.x;
         const prevY = this.pos.y;
         const prevZ = this.pos.z;
-        this.pos.x += (tx - this.pos.x) * dt * 1.4;
-        this.pos.z += (tz - this.pos.z) * dt * 1.4;
+        const lerpK = Math.min(1, Math.max(0, dt * 1.4));
+        this.pos.x += (tx - this.pos.x) * lerpK;
+        this.pos.z += (tz - this.pos.z) * lerpK;
         if (node.kind === 'surface') {
           this.pos.x = Math.max(-15.4, Math.min(15.4, this.pos.x));
           this.pos.z = Math.max(-8.0, Math.min(4.85, this.pos.z));

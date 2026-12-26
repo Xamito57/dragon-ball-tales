@@ -281,14 +281,15 @@ window.addEventListener('resize', () => {
 });
 
 // --- Main Loop (locked at natural 1× speed) ---
-let lastTime = performance.now();
+let lastTime = null;
 let simTime = 0;
 let uiAccum = 0;
 let bubbleAccum = 0;
 
 function animate(now) {
   requestAnimationFrame(animate);
-  const rawDt = Math.min(0.05, (now - lastTime) * 0.001);
+  if (lastTime === null) lastTime = now;
+  const rawDt = Math.max(0, Math.min(0.05, (now - lastTime) * 0.001));
   lastTime = now;
 
   simTime += rawDt;

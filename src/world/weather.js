@@ -122,8 +122,9 @@ export class WorldState {
   }
 
   getFormattedClock() {
-    const hh = Math.floor(this.hour) % 24;
-    const mm = Math.floor((this.hour - Math.floor(this.hour)) * 60);
+    const totalMin = Math.floor(this.hour * 60 + 1e-4);
+    const hh = Math.floor(totalMin / 60) % 24;
+    const mm = totalMin % 60;
     return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
   }
 
