@@ -44,6 +44,15 @@ export class WorldState {
 
     this.onTriggerPredator = null;
     this.onTriggerLostAnt = null;
+    this.dawnLoggedDay = 1;
+  }
+
+  getWeatherLabel() {
+    const isNight = this.hour >= 19 || this.hour < 5.5;
+    if (this.weather === 'rain') return 'Chuva forte';
+    if (this.weather === 'wind') return isNight ? 'Vento noturno' : 'Vento e folhas';
+    if (this.weather === 'heat') return isNight ? 'Noite abafada' : 'Calor seco';
+    return isNight ? 'Noite limpa' : 'Sol aberto';
   }
 
   getFormattedClock() {
@@ -101,7 +110,11 @@ export class WorldState {
     if (this.hour >= 24) {
       this.hour -= 24;
       this.day += 1;
-      this.logEvent(`Amanheceu o Dia ${this.day} no quintal.`, 'day');
+      this.logEvent(`Virou a noite — começou o Dia ${this.day} no quintal.`, 'day');
+    }
+    if (this.hour >= 6 && this.dawnLoggedDay < this.day) {
+      this.dawnLoggedDay = this.day;
+      this.logEvent(`Amanheceu no quintal (Dia ${this.day}).`, 'day');
     }
 
     // Autonomous weather transitions

@@ -2,7 +2,6 @@
 // ant field inspector with custom dorsal SVG portrait, optical lenses, and world event controls.
 
 import { CHAMBERS, NODES } from '../world/constants.js';
-import { WEATHER_LABELS } from '../world/weather.js';
 import { TASK_LABELS } from '../ants/brain.js';
 
 const ICONS = {
@@ -302,12 +301,15 @@ export function createHUD(root, callbacks) {
     rosterOpen = !rosterOpen;
     if (rosterOpen) {
       worldOpen = false;
+      goddessOpen = false;
       elWorldPop.classList.add('is-hidden');
+      elGoddessPanel.classList.add('is-hidden');
       root.querySelector('#btn-world').classList.remove('is-active');
+      root.querySelector('#btn-goddess').classList.remove('is-active');
     }
     e.currentTarget.classList.toggle('is-active', rosterOpen);
     elRosterDrawer.classList.toggle('is-hidden', !rosterOpen);
-    elInspector.classList.toggle('shifted-left', rosterOpen);
+    elInspector.classList.toggle('shifted-left', rosterOpen || goddessOpen);
     callbacks.onRequestRefresh();
   });
 
@@ -315,15 +317,18 @@ export function createHUD(root, callbacks) {
     rosterOpen = false;
     root.querySelector('#btn-roster').classList.remove('is-active');
     elRosterDrawer.classList.add('is-hidden');
-    elInspector.classList.remove('shifted-left');
+    elInspector.classList.toggle('shifted-left', goddessOpen);
   });
 
   root.querySelector('#btn-world').addEventListener('click', (e) => {
     worldOpen = !worldOpen;
     if (worldOpen) {
       rosterOpen = false;
+      goddessOpen = false;
       elRosterDrawer.classList.add('is-hidden');
+      elGoddessPanel.classList.add('is-hidden');
       root.querySelector('#btn-roster').classList.remove('is-active');
+      root.querySelector('#btn-goddess').classList.remove('is-active');
       elInspector.classList.remove('shifted-left');
     }
     e.currentTarget.classList.toggle('is-active', worldOpen);
@@ -424,7 +429,7 @@ export function createHUD(root, callbacks) {
       <span class="pulse-sep">·</span>
       <span>${worldState.getFormattedClock()}</span>
       <span class="pulse-sep">·</span>
-      <span>${WEATHER_LABELS[worldState.weather]}</span>
+      <span>${worldState.getWeatherLabel()}</span>
       <span class="pulse-sep">·</span>
       <span>${summary.total} ativas (${summary.prepared} prontas)</span>
       ${alertHtml}
@@ -569,7 +574,7 @@ export function createHUD(root, callbacks) {
       </div>
 
       <div class="insp-section-title">Estado físico</div>
-      <div class="stat-grid">
+      <div class="stat-grid two-col">
         ${meter('Saciedade', ant.hunger, 'var(--amber)')}
         ${meter('Cansaço', ant.fatigue, ant.fatigue > 72 ? 'var(--alarm)' : 'var(--clay)')}
         ${meter('Saúde', ant.hp, 'var(--moss)')}
@@ -577,7 +582,7 @@ export function createHUD(root, callbacks) {
       </div>
 
       <div class="insp-section-title">Personalidade · ${ant.identity.skin.familyName}</div>
-      <div class="stat-grid">
+      <div class="stat-grid two-col">
         ${meter('Coragem', p.coragem * 100, '#d9764a')}
         ${meter('Diligência', p.diligencia * 100, '#e5ac44')}
         ${meter('Sociabilidade', p.sociabilidade * 100, '#78aa68')}
@@ -618,27 +623,58 @@ export function createHUD(root, callbacks) {
   }
 
   function updateProjectedLabels(camera, width, height, projectFn, ants, selectedId) {
+    const rightBlocked = rosterOpen || goddessOpen || selectedId !== null;
+    const rightEdge = rightBlocked ? width - 380 : width - 28;
+    const inHudZone = (x, y, padX = 50, padY = 18) => {
+      if (x < padX || x > width - padX || y < padY || y > height - padY) return true;
+      if (x < 390 && y < 118) return true;                    // Masthead
+      if (x > width - 580 && y < 116) return true;            // Top-right control rail
+      if (x < 430 && y > height - 165) return true;           // Bottom-left chronicle
+      if (rightBlocked && x > rightEdge && y > 105) return true; // Open right panel
+      return false;
+    };
+
     if (showLabels) {
+      const placedLabels = [];
       labelEls.forEach((item) => {
         const res = projectFn(item.x, item.y, item.z, camera, width, height);
-        if (!res.visible) {
+        const collides = placedLabels.some((pl) => Math.abs(pl.x - res.x) < 92 && Math.abs(pl.y - res.y) < 26);
+        if (!res.visible || inHudZone(res.x, res.y, 48, 20) || collides) {
           item.el.classList.add('is-hidden');
         } else {
           item.el.classList.remove('is-hidden');
           item.el.style.left = `${res.x}px`;
           item.el.style.top = `${res.y}px`;
+          placedLabels.push({ x: res.x, y: res.y });
         }
       });
     }
 
-    // Subtle floating consciousness whispers when colony is small (≤ 6 ants) or ant is selected!
+    // Subtle floating consciousness whispers with screen-space de-overlapping and HUD clearance
     const activeSet = new Set();
-    ants.forEach((ant) => {
-      const showWhisper = ant.id === selectedId || (ants.length <= 6 && ant.whisperTimer > 0);
-      if (!showWhisper) return;
-      const res = projectFn(ant.pos.x, ant.pos.y + 0.85 * ant.identity.skin.scale, ant.pos.z, camera, width, height);
-      if (!res.visible) return;
+    const placedWhispers = [];
+    const maxWhispers = selectedId ? 2 : 3;
+    const candidates = ants.filter((ant) => ant.id === selectedId || (ants.length <= 6 && ant.whisperTimer > 0));
+    candidates.sort((a, b) => (a.id === selectedId ? -1 : b.id === selectedId ? 1 : b.whisperTimer - a.whisperTimer));
+
+    for (const ant of candidates) {
+      if (placedWhispers.length >= maxWhispers) break;
+      const res = projectFn(ant.pos.x, ant.pos.y + 0.9 * ant.identity.skin.scale, ant.pos.z, camera, width, height);
+      if (!res.visible) continue;
+
+      let wx = Math.max(145, Math.min((rightBlocked ? rightEdge - 125 : width - 145), res.x));
+      let wy = Math.max(140, Math.min(height - 175, res.y));
+
+      // Push vertically upward if another whisper occupies the same spot
+      for (let attempt = 0; attempt < 4; attempt++) {
+        const hit = placedWhispers.some((pw) => Math.abs(pw.x - wx) < 238 && Math.abs(pw.y - wy) < 58);
+        if (!hit && !inHudZone(wx, wy, 120, 40)) break;
+        wy -= 62;
+      }
+      if (wy < 126 || inHudZone(wx, wy, 100, 30)) continue;
+
       activeSet.add(ant.id);
+      placedWhispers.push({ x: wx, y: wy });
       let el = whisperEls.get(ant.id);
       if (!el) {
         el = document.createElement('button');
@@ -648,10 +684,10 @@ export function createHUD(root, callbacks) {
         whisperEls.set(ant.id, el);
       }
       el.classList.remove('is-hidden');
-      el.style.left = `${Math.max(120, Math.min(width - 120, res.x))}px`;
-      el.style.top = `${Math.max(85, Math.min(height - 90, res.y))}px`;
+      el.style.left = `${wx}px`;
+      el.style.top = `${wy}px`;
       el.innerHTML = `<span class="w-dot" style="background:${ant.identity.skin.markerColor}"></span><strong>${ant.name}</strong> ${ant.thought}`;
-    });
+    }
 
     whisperEls.forEach((el, id) => {
       if (!activeSet.has(id)) el.classList.add('is-hidden');

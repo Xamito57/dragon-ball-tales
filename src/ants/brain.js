@@ -382,7 +382,9 @@ export class AntAgent {
       this.partnerId = lostFriend.id;
       this.setRoute(lostFriend.currentNodeId || 'S_CROSSROAD', worldState, pheromones);
       this.decision = `Percebi que ${lostFriend.name} sumiu da trilha; vou procurá-la agora.`;
-      this.thought = `Não gosto de ver ${lostFriend.name} sozinha lá fora na chuva.`;
+      this.thought = worldState.rainIntensity > 0.25
+        ? `Não gosto de ver ${lostFriend.name} sozinha lá fora na chuva.`
+        : `Não gosto de ver ${lostFriend.name} sem trilha lá fora na superfície.`;
       this.whisperTimer = 6.5;
       this.taskTimer = 7;
       return;
@@ -581,6 +583,11 @@ export class AntAgent {
     this.ageMinutes += dt * 0.15;
     if (this.whisperTimer > 0) this.whisperTimer = Math.max(0, this.whisperTimer - dt);
     if (this.socialCooldown > 0) this.socialCooldown = Math.max(0, this.socialCooldown - dt);
+    this.senseTimer = (this.senseTimer ?? 2.0) - dt;
+    if (this.senseTimer <= 0) {
+      this.senseTimer = 3.5;
+      this.perception = this.senseEnvironment(worldState, predator, ants);
+    }
 
     if (this.caste !== 'rainha') {
       const exertion = this.task === 'REST' ? -0.9 : this.carrying ? 1.3 : 0.68;

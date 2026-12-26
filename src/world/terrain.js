@@ -559,12 +559,13 @@ export function buildTerrariumWorld(scene) {
   // 6g. Rising floodwater in Poço de Drenagem (C5) & Surface Dew Puddle
   const sumpChamber = CHAMBERS.find((c) => c.id === 'C5');
   const waterMat = new THREE.MeshPhysicalMaterial({
-    color: 0x2f6d80,
-    roughness: 0.12,
-    metalness: 0.08,
+    color: 0x35798e,
+    roughness: 0.08,
+    metalness: 0.12,
+    clearcoat: 0.85,
+    clearcoatRoughness: 0.12,
     transparent: true,
-    opacity: 0.72,
-    transmission: 0.25
+    opacity: 0.72
   });
   const sumpWater = new THREE.Mesh(new THREE.BoxGeometry(5.5, 2.2, 1.9), waterMat);
   sumpWater.position.set(sumpChamber.x, sumpChamber.y - 1.95, sumpChamber.z - 0.1);
