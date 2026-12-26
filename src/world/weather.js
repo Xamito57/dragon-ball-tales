@@ -49,10 +49,11 @@ export class WorldState {
 
   getWeatherLabel() {
     const isNight = this.hour >= 19 || this.hour < 5.5;
+    const isDusk = this.hour >= 17.5 && this.hour < 19;
     if (this.weather === 'rain') return 'Chuva forte';
-    if (this.weather === 'wind') return isNight ? 'Vento noturno' : 'Vento e folhas';
-    if (this.weather === 'heat') return isNight ? 'Noite abafada' : 'Calor seco';
-    return isNight ? 'Noite limpa' : 'Sol aberto';
+    if (this.weather === 'wind') return isNight ? 'Vento noturno' : isDusk ? 'Vento à tardinha' : 'Vento e folhas';
+    if (this.weather === 'heat') return isNight ? 'Noite abafada' : isDusk ? 'Tarde quente' : 'Calor seco';
+    return isNight ? 'Noite limpa' : isDusk ? 'Entardecer' : 'Sol aberto';
   }
 
   getFormattedClock() {

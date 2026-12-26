@@ -349,6 +349,10 @@ export class AntAgent {
             ? 'Poucos ovos ainda, mas cada um vai dar vida a este lugar.'
             : 'Não preciso ficar parada esperando. Quero conhecer cada canto que nos resta.';
         this.whisperTimer = 6.5;
+        if (ctx.archive && Math.random() < 0.35) {
+          ctx.archive.append(this, 'pensamento', this.thought, worldState, this.currentNodeId);
+          ctx.archive.append(this, 'decisao', this.decision, worldState, this.currentNodeId);
+        }
         return;
       }
       this.task = 'ROYAL';
@@ -356,6 +360,9 @@ export class AntAgent {
       this.taskTimer = 7 + Math.random() * 5;
       this.decision = 'Mantendo o ritmo da postura enquanto a colônia sustenta as câmaras.';
       this.thought = 'Escuto o movimento crescer. O cheiro das operárias me tranquiliza.';
+      if (ctx.archive && Math.random() < 0.25) {
+        ctx.archive.append(this, 'pensamento', this.thought, worldState, this.currentNodeId);
+      }
       return;
     }
 
@@ -717,9 +724,9 @@ export class AntAgent {
         : Math.min(100, Math.max(4, paceEffort + loadFactor * 36 + slopeEffort + combatEffort));
       this.effort += (targetEffort - this.effort) * Math.min(1, dt * 1.4);
 
-      const heatThirst = worldState.weather === 'heat' ? 0.65 : worldState.rainIntensity > 0.3 ? 0.08 : 0.28;
-      this.thirst = Math.max(0, Math.min(100, this.thirst + dt * (heatThirst + this.effort * 0.008)));
-      this.hunger = Math.max(0, Math.min(100, this.hunger - dt * (0.28 + this.effort * 0.006)));
+      const heatThirst = worldState.weather === 'heat' ? 0.48 : worldState.rainIntensity > 0.3 ? 0.06 : 0.2;
+      this.thirst = Math.max(0, Math.min(100, this.thirst + dt * (heatThirst + this.effort * 0.006)));
+      this.hunger = Math.max(0, Math.min(100, this.hunger - dt * (0.19 + this.effort * 0.005)));
 
       const fatigueRate = this.task === 'REST'
         ? -2.8
@@ -730,7 +737,15 @@ export class AntAgent {
     } else {
       this.effort = 12;
       this.thirst = Math.max(0, Math.min(100, this.thirst + dt * 0.14));
-      this.hunger = Math.max(0, Math.min(100, this.hunger - dt * 0.18));
+      this.hunger = Math.max(0, Math.min(100, this.hunger - dt * 0.16));
+      // Queen sips moisture from the fungus/damp walls & colony nectar stores so she never pins starved at 100%
+      if (this.thirst > 58 && worldState.fungusHealth > 20) {
+        this.thirst = Math.max(12, this.thirst - 38);
+      }
+      if (this.hunger < 42 && worldState.foodStore > 4) {
+        this.hunger = Math.min(92, this.hunger + 36);
+        worldState.foodStore = Math.max(0, worldState.foodStore - 0.8);
+      }
     }
 
     // Autonomous spiral navigation when lost

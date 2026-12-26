@@ -521,6 +521,12 @@ export function buildTerrariumWorld(scene) {
       const chute = new THREE.Mesh(g, chuteMat);
       chute.receiveShadow = true;
       worldGroup.add(chute);
+
+      // Subtle clay corner cap sealing diagonal shelf-to-chute seam even in tight Rainha zoom
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), shelfMat);
+      cap.position.set(pt.x, pt.y - 0.02, pt.z - 0.03);
+      cap.scale.set(1.15, 0.85, 0.82);
+      worldGroup.add(cap);
     } else {
       // Low/side entry: short flush clay ramp meeting chamber floor shelf smoothly (zero gap, zero V-flap!)
       const rampPts = [
