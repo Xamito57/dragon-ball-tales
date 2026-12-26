@@ -1,0 +1,172 @@
+{
+  "entities": {
+    "ColonyState": {
+      "title": "Colony State",
+      "description": "Single authoritative 24/7 shared snapshot of the ant colony world, terrain mutations, active ants, reserve pool, pheromones, predator, and simulation clock. Server-owned (Admin SDK only).",
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "integer",
+          "description": "Schema version of serialized colony snapshot"
+        },
+        "epochStartMs": {
+          "type": "integer",
+          "description": "Unix epoch ms when the colony began"
+        },
+        "lastTickMs": {
+          "type": "integer",
+          "description": "Unix epoch ms of the last simulated tick for 24/7 catch-up"
+        },
+        "simTime": {
+          "type": "number",
+          "description": "Accumulated simulation time in seconds"
+        },
+        "broodCount": {
+          "type": "integer",
+          "description": "Number of eggs currently in nursery/royal chamber"
+        },
+        "eggTimer": {
+          "type": "number",
+          "description": "Seconds until the queen may lay the next egg"
+        },
+        "world": {
+          "type": "object",
+          "description": "Serialized WorldState including weather, stocks, collapses, chamberDebris, excavatedPiles, discardedLeaves, pathWear, repairedEdges"
+        },
+        "ants": {
+          "type": "array",
+          "description": "Serialized active AntAgent instances"
+        },
+        "preparedPool": {
+          "type": "array",
+          "description": "Prepared reserve ant identities awaiting Mirá insertion"
+        },
+        "pheromones": {
+          "type": "object",
+          "description": "Map of edgeId to food/home/alarm/repair pheromone intensities"
+        },
+        "predator": {
+          "type": "object",
+          "description": "Serialized active intruder state"
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "ISO timestamp of last Firestore flush"
+        }
+      },
+      "required": ["version", "lastTickMs", "world", "ants", "preparedPool"]
+    },
+    "ColonyEvents": {
+      "title": "Colony Events",
+      "description": "Shared recent colony chronicle events visible to all live viewers. Server-owned (Admin SDK only).",
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "description": "Latest chronicle entries ordered newest first"
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "ISO timestamp of last update"
+        }
+      },
+      "required": ["items"]
+    },
+    "ColonyArchive": {
+      "title": "Colony Archive",
+      "description": "Personal chronological speech, thought, and decision log for a single ant, accessible across the colony via Mirá. Server-owned (Admin SDK only).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Ant identity ID",
+          "maxLength": 64
+        },
+        "fileName": {
+          "type": "string",
+          "description": "Slugified JSON filename",
+          "maxLength": 80
+        },
+        "name": {
+          "type": "string",
+          "description": "Ant display name",
+          "maxLength": 60
+        },
+        "caste": {
+          "type": "string",
+          "description": "Ant caste label",
+          "maxLength": 60
+        },
+        "skin": {
+          "type": "string",
+          "description": "Species shade family name",
+          "maxLength": 60
+        },
+        "archetype": {
+          "type": "string",
+          "description": "Personality archetype summary",
+          "maxLength": 80
+        },
+        "entries": {
+          "type": "array",
+          "description": "Bounded chronological entries (fala/pensamento/decisao)"
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "ISO timestamp of last archive flush"
+        }
+      },
+      "required": ["id", "fileName", "name", "entries"]
+    },
+    "ObserverAction": {
+      "title": "Observer Action",
+      "description": "Audit log of authenticated observer interventions on the shared 24/7 colony (inserting prepared ants or triggering world events). Server-owned (Admin SDK only).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Verified Firebase Auth user UID",
+          "maxLength": 128
+        },
+        "email": {
+          "type": "string",
+          "description": "Verified observer email",
+          "maxLength": 160
+        },
+        "actionType": {
+          "type": "string",
+          "description": "Action kind (world_event, awaken_ant, goddess_insert)",
+          "maxLength": 40
+        },
+        "summary": {
+          "type": "string",
+          "description": "Human-readable action summary",
+          "maxLength": 240
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "ISO timestamp of intervention"
+        }
+      },
+      "required": ["uid", "actionType", "summary", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/colony_state/{docId}": {
+      "schema": "ColonyState",
+      "description": "Authoritative shared 24/7 colony simulation snapshot (server Admin SDK only)"
+    },
+    "/colony_events/{docId}": {
+      "schema": "ColonyEvents",
+      "description": "Recent shared colony chronicle feed (server Admin SDK only)"
+    },
+    "/colony_archives/{docId}": {
+      "schema": "ColonyArchive",
+      "description": "Individual chronological context file for each ant (server Admin SDK only)"
+    },
+    "/observer_actions/{actionId}": {
+      "schema": "ObserverAction",
+      "description": "Audit trail of signed-in observer interventions (server Admin SDK only)"
+    }
+  }
+}

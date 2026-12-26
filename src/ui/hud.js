@@ -395,23 +395,29 @@ export function createHUD(root, callbacks) {
   });
   elGFileSelect.addEventListener('change', (e) => {
     selectedFileId = e.target.value;
+    if (callbacks.onSelectArchive) callbacks.onSelectArchive(selectedFileId);
     if (lastArchiveRef) renderArchiveEntries(lastArchiveRef);
   });
 
   function renderGoddessMessages() {
     elGoddessLog.innerHTML = goddessMessages
       .slice(-8)
-      .map((m) => `<div class="g-msg g-${m.role}">${m.text.replace(/\n/g, '<br/>')}</div>`)
+      .map((m) => `<div class="g-msg g-${m.role}">${String(m.text || '').replace(/\n/g, '<br/>')}</div>`)
       .join('');
     elGoddessLog.scrollTop = elGoddessLog.scrollHeight;
   }
 
-  function askMira(text) {
+  async function askMira(text) {
     const clean = text.trim();
     if (!clean) return;
     goddessMessages.push({ role: 'user', text: clean });
-    const reply = callbacks.onAskGoddess(clean);
-    goddessMessages.push({ role: 'mira', text: reply });
+    renderGoddessMessages();
+    try {
+      const reply = await Promise.resolve(callbacks.onAskGoddess(clean));
+      if (reply) goddessMessages.push({ role: 'mira', text: reply });
+    } catch (err) {
+      goddessMessages.push({ role: 'mira', text: err?.message || 'Não foi possível concluir agora.' });
+    }
     renderGoddessMessages();
   }
 
@@ -426,10 +432,14 @@ export function createHUD(root, callbacks) {
   });
 
   root.querySelectorAll('[data-g-insert]').forEach((btn) => {
-    btn.addEventListener('click', () => {
+    btn.addEventListener('click', async () => {
       const qty = Number(btn.dataset.gInsert);
-      const reply = callbacks.onGoddessInsert(qty, elGoddessCaste.value || null, elGoddessChamber.value || null);
-      goddessMessages.push({ role: 'mira', text: reply });
+      try {
+        const reply = await Promise.resolve(callbacks.onGoddessInsert(qty, elGoddessCaste.value || null, elGoddessChamber.value || null));
+        if (reply) goddessMessages.push({ role: 'mira', text: reply });
+      } catch (err) {
+        goddessMessages.push({ role: 'mira', text: err?.message || 'Entre com Google para inserir formigas.' });
+      }
       renderGoddessMessages();
     });
   });
@@ -437,7 +447,7 @@ export function createHUD(root, callbacks) {
   const KIND_LABELS = { fala: 'FALA', pensamento: 'PENSAMENTO', decisao: 'DECISÃO' };
   function renderArchiveEntries(archive) {
     const file = selectedFileId ? archive.getFile(selectedFileId) : null;
-    if (!file || file.entries.length === 0) {
+    if (!file || !file.entries || file.entries.length === 0) {
       elGFileEntries.innerHTML = `<div class="g-msg g-mira">Sem registros ainda.</div>`;
       return;
     }
@@ -454,25 +464,28 @@ export function createHUD(root, callbacks) {
   }
 
   function renderArchiveView(archive) {
-    const files = archive.getAllFiles().sort((a, b) => b.entries.length - a.entries.length);
+    const files = archive.getAllFiles().sort((a, b) => (b.entries?.length || 0) - (a.entries?.length || 0));
     if (!selectedFileId && files.length) selectedFileId = files[0].id;
     const prevVal = elGFileSelect.value;
     elGFileSelect.innerHTML = files
-      .map((f) => `<option value="${f.id}">${f.name} (${f.entries.length})</option>`)
+      .map((f) => `<option value="${f.id}">${f.name} (${f.count ?? f.entries?.length ?? 0})</option>`)
       .join('');
     elGFileSelect.value = selectedFileId || prevVal;
     renderArchiveEntries(archive);
   }
 
-  function renderPulse(worldState, summary, predator) {
+  function renderPulse(worldState, summary, predator, liveInfo = null) {
     const alerts = worldState.getActiveAlerts();
     if (predator.active && predator.phase !== 'retreat') alerts.unshift({ text: predator.species.name });
     if (summary.lostCount > 0) alerts.push({ text: `${summary.lostCount} sem trilha` });
     const alertHtml = alerts.length
       ? `<span class="pulse-alert-wrap"><span class="pulse-sep pulse-alert-sep">·</span><span class="pulse-alert">${alerts[0].text}</span></span>`
       : '';
+    const liveHtml = liveInfo?.live
+      ? `<span class="live-badge"><span class="live-dot"></span>Ao vivo${liveInfo.viewers > 1 ? ` · ${liveInfo.viewers}` : ''}</span><span class="pulse-sep">·</span>`
+      : '';
 
-    elPulse.innerHTML = `<span class="pulse-stats"><span>D${worldState.day} ${worldState.getFormattedClock()}</span><span class="pulse-sep">·</span><span>${worldState.getWeatherLabel()}</span><span class="pulse-sep">·</span><span>${summary.total}/${summary.rosterTotal}</span></span>${alertHtml}`;
+    elPulse.innerHTML = `<span class="pulse-stats">${liveHtml}<span>D${worldState.day} ${worldState.getFormattedClock()}</span><span class="pulse-sep">·</span><span>${worldState.getWeatherLabel()}</span><span class="pulse-sep">·</span><span>${summary.total}/${summary.rosterTotal}</span></span>${alertHtml}`;
 
     root.querySelector('#world-temp').textContent = `${Math.round(worldState.temperature)}°C`;
     root.querySelector('#ws-food').textContent = Math.round(worldState.foodStore);

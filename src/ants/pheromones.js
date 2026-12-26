@@ -172,4 +172,34 @@ export class PheromoneField {
     }
     colAttr.needsUpdate = true;
   }
+
+  syncFromServer(data, dt = 0.03) {
+    if (!data || typeof data !== 'object') return;
+    EDGES.forEach((e) => {
+      const rec = data[e.id];
+      this.values.set(e.id, rec ? {
+        food: Number(rec.food) || 0.01,
+        home: Number(rec.home) || 0.03,
+        alarm: Number(rec.alarm) || 0,
+        repair: Number(rec.repair) || 0
+      } : { food: 0.01, home: 0.03, alarm: 0, repair: 0 });
+    });
+    this.uploadAccum = (this.uploadAccum || 0) + dt;
+    if (this.uploadAccum < 0.16 && this.initializedColors) return;
+    this.uploadAccum = 0;
+    this.initializedColors = true;
+
+    const colAttr = this.points.geometry.attributes.color;
+    for (let i = 0; i < this.samples.length; i++) {
+      const s = this.samples[i];
+      const rec = this.values.get(s.edgeId);
+      let r = 0, g = 0, b = 0;
+      if (rec.alarm > 0.08) { r += rec.alarm; g += rec.alarm * 0.22; b += rec.alarm * 0.15; }
+      if (rec.repair > 0.08) { r += rec.repair * 0.92; g += rec.repair * 0.45; b += rec.repair * 0.15; }
+      if (rec.food > 0.06) { r += rec.food * 0.92; g += rec.food * 0.72; b += rec.food * 0.22; }
+      if (this.mode !== 'natural' && rec.home > 0.08) { r += rec.home * 0.22; g += rec.home * 0.65; b += rec.home * 0.82; }
+      colAttr.setXYZ(i, Math.min(1, r), Math.min(1, g), Math.min(1, b));
+    }
+    colAttr.needsUpdate = true;
+  }
 }

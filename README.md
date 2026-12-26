@@ -11,12 +11,20 @@ Visualização 3D autônoma em Three.js e Vite de um formigueiro em corte estrat
 - **Eventos periódicos coerentes**: alternância dia/noite e clima (sol, calor seco, vento com folhas, chuva forte) gerando desabamento de túneis com barragem de barro, infiltração contida na drenagem, bolor na manga, folha seca sobre o olheiro, formigas sem trilha e invasores articulados (besouro, aranha e lacraia).
 - **Terreno vivo e modificável**: desabamentos derramam barro solto nas câmaras adjacentes (atrasando a passagem e turvando a drenagem quando chega à água); as formigas reabrem o túnel (deixando remendo de barro compactado), varrem o entulho para fora e erguem o monte/dique ao redor dos olheiros (reduzindo a infiltração da chuva). Folhas afastadas permanecem na encosta e o tráfego desgasta trilhas batidas mais rápidas e preferidas no caminho A*.
 - **Balões colados nas formigas**: falas e pensamentos ignoram física de terreno e acompanham diretamente cada formiga, priorizando quem fala ou está selecionada.
+- **Colônia viva 24/7 e compartilhada**: o motor de simulação roda no servidor e salva continuamente clima, terreno vivo, formigas, eventos e arquivos de Mirá. Mesmo sem ninguém online, o tempo continua correndo (catch-up automático ao voltar) e todos os visitantes acompanham exatamente o mesmo formigueiro ao vivo; assistir é aberto e intervenções (inserir formigas ou disparar eventos) pedem login com Google.
 - **Três lentes**: **Natural** (corte em vidro de terrário), **Trilhas** (feromônios suaves alinhados ao piso) e **IV** (visão térmica). Interface responsiva para desktop e mobile com dock inferior e painéis sólidos.
 
 ## Executar localmente
 
 ```bash
 npm install
+npm run build
+npm start
+```
+
+Ou em desenvolvimento (frontend + proxy `/api` para o servidor):
+
+```bash
 npm run dev
 ```
 
@@ -24,5 +32,5 @@ npm run dev
 
 ```bash
 npm run build
-npm run preview
+npm start
 ```

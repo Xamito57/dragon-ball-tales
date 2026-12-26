@@ -167,4 +167,40 @@ export class PredatorSystem {
       l.mesh.rotation.z = Math.sin(time * 16 + l.idx * 1.4 + (l.side > 0 ? 0 : Math.PI)) * 0.35;
     });
   }
+
+  syncFromServer(data, dt, time) {
+    if (!data || !data.active) {
+      this.active = false;
+      this.species = null;
+      this.group.visible = false;
+      return;
+    }
+    const spec = SPECIES[(Number(data.speciesIdx) || 0) % SPECIES.length];
+    if (!this.active || !this.species || this.species.name !== spec.name) {
+      this.buildMesh(spec);
+      this.pos.set(data.pos.x, data.pos.y, data.pos.z);
+    }
+    this.active = true;
+    this.species = spec;
+    this.hp = Number(data.hp) || spec.hp;
+    this.maxHp = Number(data.maxHp) || spec.hp;
+    this.phase = data.phase || 'prowl';
+    this.group.visible = true;
+
+    const k = Math.min(1, Math.max(0, dt * 8));
+    const prevX = this.pos.x;
+    const prevZ = this.pos.z;
+    this.pos.x += (data.pos.x - this.pos.x) * k;
+    this.pos.z += (data.pos.z - this.pos.z) * k;
+    this.pos.y = getSurfaceY(this.pos.x, this.pos.z);
+    this.group.position.copy(this.pos);
+    const dx = this.pos.x - prevX;
+    const dz = this.pos.z - prevZ;
+    if (Math.hypot(dx, dz) > 0.002) {
+      this.group.rotation.y = Math.atan2(-dz, dx);
+    }
+    this.legs.forEach((l) => {
+      l.mesh.rotation.z = Math.sin(time * 16 + l.idx * 1.4 + (l.side > 0 ? 0 : Math.PI)) * 0.35;
+    });
+  }
 }

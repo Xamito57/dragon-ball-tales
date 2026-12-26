@@ -1,0 +1,52 @@
+rules_version = '2';
+
+// Assumed Data Model:
+// - Collection colony_state (doc ID: 'main') -> authoritative 24/7 colony snapshot
+//   fields: version (int), epochStartMs (int), lastTickMs (int), simTime (number),
+//           broodCount (int), eggTimer (number), world (map), ants (list),
+//           preparedPool (list), pheromones (map), predator (map), updatedAt (string).
+// - Collection colony_events (doc ID: 'recent') -> recent shared chronicle events
+//   fields: items (list), updatedAt (string).
+// - Collection colony_archives (doc ID: ant slug) -> per-ant personal context file
+//   fields: id (string <= 64), fileName (string <= 80), name (string <= 60),
+//           caste (string <= 60), skin (string <= 60), archetype (string <= 80),
+//           entries (list), updatedAt (string).
+// - Collection observer_actions (auto ID) -> audit log of signed-in interventions
+//   fields: uid (string <= 128), email (string <= 160), actionType (string <= 40),
+//           summary (string <= 240), createdAt (string).
+//
+// Access Matrix:
+// - colony_state -> get/list/create/update/delete: server only (Admin SDK via server.js). Clients denied.
+// - colony_events -> get/list/create/update/delete: server only (Admin SDK via server.js). Clients denied.
+// - colony_archives -> get/list/create/update/delete: server only (Admin SDK via server.js). Clients denied.
+// - observer_actions -> get/list/create/update/delete: server only (Admin SDK via server.js after verifyIdToken). Clients denied.
+// - All other paths -> denied by default.
+//
+// Note: Public viewers read colony state, events, and ant archives through the Express
+// server endpoints (/api/state, /api/stream, /api/archive/:id, /api/archives).
+// Mutating actions go exclusively through POST /api/action, which verifies Firebase Auth
+// Google Sign-In ID tokens via firebase-admin verifyIdToken before modifying state.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /colony_state/{docId} {
+      allow read, write: if false;
+    }
+
+    match /colony_events/{docId} {
+      allow read, write: if false;
+    }
+
+    match /colony_archives/{docId} {
+      allow read, write: if false;
+    }
+
+    match /observer_actions/{actionId} {
+      allow read, write: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
