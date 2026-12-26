@@ -444,14 +444,14 @@ export const CAMERA_PRESETS = {
   overview: {
     id: 'overview',
     label: 'Corte Geral',
-    pos: [2.2, 2.2, 34.5],
-    target: [-0.8, -3.5, 1.5]
+    pos: [3.2, 5.2, 46.5],
+    target: [-0.6, -2.5, -2.0]
   },
   surface: {
     id: 'surface',
     label: 'Superfície',
-    pos: [9.5, 11.8, 17.5],
-    target: [0.2, 0.2, -0.8]
+    pos: [14.5, 18.0, 31.0],
+    target: [-0.8, 0.6, -6.5]
   },
   royal: {
     id: 'royal',

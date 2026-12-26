@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import './style.css';
 
-import { CAMERA_PRESETS, CHAMBERS, NODES, getChamberFloorY } from './world/constants.js';
+import { CAMERA_PRESETS, CHAMBERS, EDGE_MAP, NODES, evalTunnelFloorPose, getChamberFloorY, getSurfaceY } from './world/constants.js';
 import { buildTerrariumWorld } from './world/terrain.js';
 import { buildEnvironment } from './world/environment.js';
 import { WorldState } from './world/weather.js';
@@ -39,31 +39,55 @@ mount.appendChild(renderer.domElement);
 
 // --- Scene & Camera ---
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(
-  isMobilePortrait() ? 52 : 44,
+const getCamFov = () => (isMobilePortrait() ? 60 : 44);
+const camera = new PerspectiveCameraCompat(
+  getCamFov(),
   window.innerWidth / window.innerHeight,
   0.3,
-  200
+  520
 );
+function PerspectiveCameraCompat(fov, aspect, near, far) {
+  return new THREE.PerspectiveCamera(fov, aspect, near, far);
+}
 
 function getPresetPose(presetId) {
-  const base = CAMERA_PRESETS[presetId] || CAMERA_PRESETS.close;
+  const base = CAMERA_PRESETS[presetId] || CAMERA_PRESETS.overview;
   if (!isMobilePortrait()) return base;
+  const aspect = Math.max(0.38, window.innerWidth / Math.max(1, window.innerHeight));
+  const vTan = Math.tan(THREE.MathUtils.degToRad(getCamFov() * 0.5));
+  const hTan = vTan * aspect;
+  if (presetId === 'overview') {
+    // Fit the full 32-unit wide ant nest + open Cerrado margins cleanly edge-to-edge on any portrait phone!
+    const neededDist = Math.max(58, 17.8 / hTan + 2.5);
+    return {
+      ...base,
+      pos: [0.0, 4.2, Math.min(110, neededDist)],
+      target: [0.0, -2.8, 0.5]
+    };
+  }
+  if (presetId === 'surface') {
+    const neededDist = Math.max(46, 17.2 / hTan);
+    return {
+      ...base,
+      pos: [6.0, 18.0, Math.min(95, neededDist * 0.72)],
+      target: [0.0, 0.2, -4.0]
+    };
+  }
   return {
     ...base,
-    pos: [base.pos[0], base.pos[1] + 1.0, base.pos[2] * 1.48],
+    pos: [base.pos[0], base.pos[1] + 1.0, Math.min(82, base.pos[2] * 1.48)],
     target: [base.target[0], base.target[1] + 0.4, base.target[2]]
   };
 }
 
-const startPreset = getPresetPose('close');
+const startPreset = getPresetPose('overview');
 camera.position.set(...startPreset.pos);
 
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.dampingFactor = 0.08;
 controls.minDistance = 4.6;
-controls.maxDistance = 72;
+controls.maxDistance = 135;
 controls.maxPolarAngle = Math.PI * 0.62;
 controls.touches = {
   ONE: THREE.TOUCH.ROTATE,
@@ -239,6 +263,7 @@ const remoteColony = {
 };
 
 function upsertViewAnt(sa) {
+  const nowMs = performance.now();
   let v = antViews.get(sa.id);
   if (!v) {
     const mesh = createAntMesh(sa.identity);
@@ -251,6 +276,15 @@ function upsertViewAnt(sa) {
       mesh,
       pos: new THREE.Vector3(sa.pos.x, sa.pos.y, sa.pos.z),
       targetPos: new THREE.Vector3(sa.pos.x, sa.pos.y, sa.pos.z),
+      snapPos: new THREE.Vector3(sa.pos.x, sa.pos.y, sa.pos.z),
+      vel: new THREE.Vector3(),
+      lastSnapMs: nowMs,
+      activeEdgeId: sa.activeEdgeId || null,
+      edgeFrom: sa.edgeFrom || null,
+      edgeTo: sa.edgeTo || null,
+      edgeT: sa.edgeT || 0,
+      predEdgeT: sa.edgeT || 0,
+      visSpeed: sa.speed || 0,
       yaw: sa.yaw || 0,
       targetYaw: sa.yaw || 0,
       pitch: sa.pitch || 0,
@@ -262,6 +296,31 @@ function upsertViewAnt(sa) {
       getTopBonds() { return this._bonds || []; }
     };
     antViews.set(sa.id, v);
+  } else {
+    const dtSnap = Math.max(0.08, Math.min(2.0, (nowMs - v.lastSnapMs) * 0.001));
+    const vx = (sa.pos.x - v.snapPos.x) / dtSnap;
+    const vy = (sa.pos.y - v.snapPos.y) / dtSnap;
+    const vz = (sa.pos.z - v.snapPos.z) / dtSnap;
+    const vLen = Math.hypot(vx, vy, vz);
+    if (vLen > 8.0) {
+      // Teleport / large catch-up jump: snap cleanly
+      v.pos.set(sa.pos.x, sa.pos.y, sa.pos.z);
+      v.vel.set(0, 0, 0);
+    } else {
+      v.vel.lerp(new THREE.Vector3(vx, vy, vz), 0.65);
+    }
+    const edgeChanged = v.activeEdgeId !== (sa.activeEdgeId || null) || v.edgeFrom !== (sa.edgeFrom || null);
+    v.activeEdgeId = sa.activeEdgeId || null;
+    v.edgeFrom = sa.edgeFrom || null;
+    v.edgeTo = sa.edgeTo || null;
+    v.edgeT = Number(sa.edgeT) || 0;
+    if (edgeChanged || Math.abs(v.predEdgeT - v.edgeT) > 0.28) {
+      v.predEdgeT = v.edgeT;
+    } else {
+      v.predEdgeT += (v.edgeT - v.predEdgeT) * 0.55;
+    }
+    v.snapPos.set(sa.pos.x, sa.pos.y, sa.pos.z);
+    v.lastSnapMs = nowMs;
   }
   v.name = sa.name;
   v.caste = sa.caste;
@@ -614,17 +673,18 @@ function projectToScreen(x, y, z, cam, w, h) {
 
 // --- Resize Handling ---
 window.addEventListener('resize', () => {
-  camera.fov = isMobilePortrait() ? 52 : 44;
+  camera.fov = getCamFov();
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
 
-// --- Smooth 60 FPS Visual Render Loop (interpolating authoritative 24/7 state) ---
+// --- Smooth 60 FPS Visual Render Loop (curve-locked dead-reckoning over authoritative 24/7 state) ---
 let lastTime = null;
 let simTime = 0;
 let bubbleAccum = 0;
+const tmpTarget = new THREE.Vector3();
 
 function animate(now) {
   requestAnimationFrame(animate);
@@ -638,21 +698,67 @@ function animate(now) {
     worldState.hour = (worldState.hour + rawDt * 0.24) % 24;
   }
 
-  // Smoothly interpolate all visible ants & animate legs/mandibles/carrying
-  const lerpPos = Math.min(1, rawDt * 7.5);
+  // Curve-locked 60 FPS ant interpolation (zero stepping/stutter between server snapshots!)
+  const nowMs = performance.now();
+  const lerpPos = Math.min(1, rawDt * 9.5);
   for (let i = 0; i < remoteColony.ants.length; i++) {
     const a = remoteColony.ants[i];
-    a.pos.lerp(a.targetPos, lerpPos);
+    const ageSec = Math.min(0.45, Math.max(0, (nowMs - a.lastSnapMs) * 0.001));
+    const prevX = a.pos.x;
+    const prevY = a.pos.y;
+    const prevZ = a.pos.z;
+
+    const edge = a.activeEdgeId ? EDGE_MAP[a.activeEdgeId] : null;
+    if (edge && a.edgeFrom && a.edgeTo && NODES[a.edgeFrom] && NODES[a.edgeTo]) {
+      const na = NODES[a.edgeFrom];
+      const nb = NODES[a.edgeTo];
+      const len = Math.max(0.6, Math.hypot(nb.x - na.x, nb.y - na.y, nb.z - na.z));
+      // Advance smoothly along the exact tunnel/surface curve at real ant speed
+      const maxT = a.edgeT + (a.speed * 0.45) / len;
+      a.predEdgeT = Math.min(1, Math.min(maxT, a.predEdgeT + (a.speed / len) * rawDt));
+      if (edge.tunnel) {
+        const isFwd = edge.a === a.edgeFrom;
+        const ct = isFwd ? a.predEdgeT : 1 - a.predEdgeT;
+        const pt = evalTunnelFloorPose(edge, Math.max(0, Math.min(1, ct)));
+        tmpTarget.set(pt.x, pt.y + 0.03, a.snapPos.z);
+      } else {
+        const x = na.x + (nb.x - na.x) * a.predEdgeT;
+        const z = na.z + (nb.z - na.z) * a.predEdgeT;
+        tmpTarget.set(x, getSurfaceY(x, z) + 0.03, z);
+      }
+      a.pos.lerp(tmpTarget, lerpPos);
+    } else {
+      // Smooth velocity extrapolation inside chambers/wandering (clamped <= 0.45s!)
+      tmpTarget.set(
+        a.snapPos.x + a.vel.x * ageSec,
+        a.snapPos.y + a.vel.y * ageSec,
+        a.snapPos.z + a.vel.z * ageSec
+      );
+      a.pos.lerp(tmpTarget, lerpPos);
+    }
+
+    const dx = a.pos.x - prevX;
+    const dy = a.pos.y - prevY;
+    const dz = a.pos.z - prevZ;
+    const frameSpd = rawDt > 0.002 ? Math.hypot(dx, dy, dz) / rawDt : a.speed;
+    a.visSpeed += (Math.min(5.5, frameSpd) - a.visSpeed) * Math.min(1, rawDt * 8);
+
+    // Orient smoothly along visual movement direction when moving
+    const horiz = Math.hypot(dx, dz);
+    if (horiz > 0.003) {
+      a.targetYaw = Math.atan2(-dz, dx);
+      a.targetPitch = Math.max(-1.18, Math.min(1.18, Math.atan2(dy, horiz)));
+    }
     let diff = a.targetYaw - a.yaw;
     while (diff > Math.PI) diff -= Math.PI * 2;
     while (diff < -Math.PI) diff += Math.PI * 2;
-    a.yaw += diff * Math.min(1, rawDt * 10);
-    a.pitch += (a.targetPitch - a.pitch) * Math.min(1, rawDt * 8);
+    a.yaw += diff * Math.min(1, rawDt * 12);
+    a.pitch += (a.targetPitch - a.pitch) * Math.min(1, rawDt * 10);
 
     a.mesh.root.position.copy(a.pos);
     a.mesh.root.rotation.y = a.yaw;
     a.mesh.root.rotation.z = a.pitch;
-    a.mesh.animate(rawDt, simTime, a.speed, {
+    a.mesh.animate(rawDt, simTime, a.visSpeed > 0.08 ? a.visSpeed : a.speed, {
       hp: a.hp,
       hunger: a.hunger,
       fatigue: a.fatigue,

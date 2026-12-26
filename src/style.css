@@ -544,10 +544,15 @@ body {
     display: none !important;
   }
 
-  .masthead-pulse { font-size: 0.69rem; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 3px 6px; }
-  .pulse-stats { display: inline-flex; flex-wrap: nowrap; align-items: center; gap: 6px; }
+  .masthead {
+    right: max(12px, env(safe-area-inset-right));
+    max-width: calc(100vw - 24px);
+  }
+  .masthead-pulse { font-size: 0.69rem; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 3px 6px; padding-right: 4px; }
+  .pulse-stats { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; }
   .pulse-alert-wrap { display: inline-flex; align-items: center; gap: 6px; flex-basis: 100%; margin-top: 2px; }
   .pulse-alert-sep { display: none; }
+  .hud-root::before { background: linear-gradient(180deg, rgba(14, 9, 6, 0.72) 0%, rgba(14, 9, 6, 0.36) 14%, transparent 24%); }
 
   .chronicle {
     left: 12px;
@@ -602,7 +607,7 @@ body {
     top: auto;
     left: 0;
     right: 0;
-    bottom: calc(58px + env(safe-area-inset-bottom));
+    bottom: calc(59px + env(safe-area-inset-bottom));
     width: 100%;
     max-height: 60dvh;
     background: #120d0a;

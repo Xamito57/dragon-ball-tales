@@ -3,6 +3,7 @@
 
 import * as THREE from 'three';
 import { WORLD, getSurfaceY } from './constants.js';
+import { buildOpenWorld } from './openWorld.js';
 
 function mulberry32(seed) {
   let a = seed >>> 0;
@@ -18,14 +19,17 @@ function mulberry32(seed) {
 export function buildEnvironment(scene, terrarium) {
   const rand = mulberry32(5521);
 
-  // --- 1. Atmospheric Sky Gradient Backdrop (large soft sphere) ---
+  // --- 0. Expansive Brazilian Cerrado Open-World Landscape (nest stays exact same size!) ---
+  const openWorld = buildOpenWorld(scene);
+
+  // --- 1. Atmospheric Sky Gradient Backdrop (vast sphere framing the open world) ---
   const skyUniforms = {
     uTopColor: { value: new THREE.Color(0x4b728c) },
     uHorizonColor: { value: new THREE.Color(0xd9b38c) },
     uBottomColor: { value: new THREE.Color(0x1f1612) },
     uInfrared: { value: 0.0 }
   };
-  const skyGeo = new THREE.SphereGeometry(120, 32, 20);
+  const skyGeo = new THREE.SphereGeometry(280, 32, 20);
   const skyMat = new THREE.ShaderMaterial({
     uniforms: skyUniforms,
     side: THREE.BackSide,
@@ -65,7 +69,7 @@ export function buildEnvironment(scene, terrarium) {
   const skyDome = new THREE.Mesh(skyGeo, skyMat);
   scene.add(skyDome);
 
-  scene.fog = new THREE.FogExp2(0x2d221c, 0.0085);
+  scene.fog = new THREE.FogExp2(0x2d221c, 0.0044);
 
   // --- 2. Lighting Rig ---
   const hemiLight = new THREE.HemisphereLight(0xf6e6d0, 0x3b261d, 0.85);
@@ -213,6 +217,7 @@ export function buildEnvironment(scene, terrarium) {
 
   function setLensMode(mode) {
     lensMode = mode;
+    openWorld.setLensMode(mode);
     skyUniforms.uInfrared.value = mode === 'infrared' ? 1.0 : 0.0;
     terrarium.glassPane.visible = mode !== 'infrared';
     if (mode === 'infrared') {
@@ -296,6 +301,9 @@ export function buildEnvironment(scene, terrarium) {
       const base = i === 0 ? 3.4 : 2.6;
       pl.intensity = base * nightBoost * (lensMode === 'infrared' ? 1.45 : 1.0);
     });
+
+    // Update sprawling Cerrado open-world clouds, birds, and grass sway
+    openWorld.update(dt, time, weatherState);
 
     // Subtle global group wind sway (zero per-blade loop!)
     grassGroup.rotation.z = Math.sin(time * (1.6 + weatherState.wind * 2.5)) * (0.008 + weatherState.wind * 0.02);

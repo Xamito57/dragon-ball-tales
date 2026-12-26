@@ -482,7 +482,7 @@ export function createHUD(root, callbacks) {
       ? `<span class="pulse-alert-wrap"><span class="pulse-sep pulse-alert-sep">·</span><span class="pulse-alert">${alerts[0].text}</span></span>`
       : '';
     const liveHtml = liveInfo?.live
-      ? `<span class="live-badge"><span class="live-dot"></span>Ao vivo${liveInfo.viewers > 1 ? ` · ${liveInfo.viewers}` : ''}</span><span class="pulse-sep">·</span>`
+      ? `<span class="live-badge"><span class="live-dot"></span>Ao vivo${liveInfo.viewers > 1 ? ` (${liveInfo.viewers} vendo)` : ''}</span><span class="pulse-sep">·</span>`
       : '';
 
     elPulse.innerHTML = `<span class="pulse-stats">${liveHtml}<span>D${worldState.day} ${worldState.getFormattedClock()}</span><span class="pulse-sep">·</span><span>${worldState.getWeatherLabel()}</span><span class="pulse-sep">·</span><span>${summary.total}/${summary.rosterTotal}</span></span>${alertHtml}`;
@@ -512,13 +512,20 @@ export function createHUD(root, callbacks) {
     });
   }
 
+  let lastRosterSig = '';
   function renderRoster(ants, preparedPool, selectedId) {
     elRosterCount.textContent = `${ants.length}/${ants.length + preparedPool.length}`;
     elTabActive.textContent = ants.length;
     elTabPrep.textContent = preparedPool.length;
-    if (openSheet !== 'roster') return;
+    if (openSheet !== 'roster') {
+      lastRosterSig = '';
+      return;
+    }
 
     if (activeTab === 'active') {
+      const sig = `active|${selectedId}|${ants.map((a) => `${a.id}:${a.getBubble().text}`).join(',')}`;
+      if (sig === lastRosterSig) return;
+      lastRosterSig = sig;
       elRosterList.innerHTML = ants
         .map((a) => {
           const sk = a.identity.skin;
@@ -538,6 +545,9 @@ export function createHUD(root, callbacks) {
         btn.addEventListener('click', () => callbacks.onSelectAnt(btn.dataset.antId, true));
       });
     } else {
+      const sig = `prep|${preparedPool.map((id) => id.id).join(',')}`;
+      if (sig === lastRosterSig) return;
+      lastRosterSig = sig;
       elRosterList.innerHTML = preparedPool.length === 0
         ? `<div class="empty-note">40/40 ativas.</div>`
         : preparedPool

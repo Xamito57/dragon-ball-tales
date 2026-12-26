@@ -121,7 +121,7 @@ setInterval(() => {
   engine.lastTickMs = now;
   broadcastAccum += dt;
   flushAccum += dt;
-  if (broadcastAccum >= 0.36) {
+  if (broadcastAccum >= 0.22) {
     broadcastAccum = 0;
     broadcast(false);
   }
@@ -129,7 +129,7 @@ setInterval(() => {
     flushAccum = 0;
     persistToFirestore(false);
   }
-}, 200);
+}, 100);
 
 // Require verified Firebase Auth ID token for mutating shared colony interventions
 async function requireVerifiedUser(req, res, next) {

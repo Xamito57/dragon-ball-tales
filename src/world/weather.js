@@ -254,7 +254,7 @@ export class WorldState {
       const levee = this.getLeveeProtection();
       this.puddleLevel = Math.min(1, this.puddleLevel + dt * 0.045 * this.rainIntensity);
       this.floodLevel = Math.min(0.95, this.floodLevel + dt * 0.022 * this.rainIntensity * (1 - levee));
-      if (this.floodLevel > 0.68 && Math.random() < dt * 0.045) {
+      if (this.floodLevel > 0.68 && Object.keys(this.collapses).length < 2 && Math.random() < dt * 0.032) {
         this.triggerCollapse();
       }
       if (this.floodLevel > 0.62 && Math.random() < dt * 0.05) {
