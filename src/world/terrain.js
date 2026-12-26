@@ -9,6 +9,7 @@ import {
   EDGES,
   getSurfaceY,
   getChamberFloorY,
+  getExactCavityZ,
   evalCutawaySDF,
   evalTunnelFloorPose
 } from './constants.js';
@@ -476,11 +477,58 @@ export function buildTerrariumWorld(scene) {
     worldGroup.add(makeShelf(pts, 0.48, shelfMat, 0.16));
   }
 
-  const insideChamber = (px, py, pad = 0.72) => CHAMBERS.some((ch) => {
+  const findChamber = (px, py, pad = 0.72) => CHAMBERS.find((ch) => {
     const nx = (px - ch.x) / (ch.rx * pad);
     const ny = (py - ch.y) / (ch.ry * pad);
     return nx * nx + ny * ny < 1.0;
-  });
+  }) || null;
+
+  const insideChamber = (px, py, pad = 0.72) => Boolean(findChamber(px, py, pad));
+
+  const chuteMat = new THREE.MeshStandardMaterial({ color: 0x5d341f, roughness: 0.96, side: THREE.DoubleSide });
+  const addDoorConnector = (pt, ch) => {
+    if (!ch) return;
+    const minX = ch.x - ch.rx * 0.74;
+    const maxX = ch.x + ch.rx * 0.74;
+    const fx = Math.max(minX, Math.min(maxX, pt.x));
+    const fy = getChamberFloorY(ch, fx) + 0.004;
+    const dist = Math.hypot(pt.x - fx, pt.y - fy);
+    if (dist < 0.06) return;
+
+    if (pt.y > ch.y + ch.ry * 0.14) {
+      // Roof/high-wall entry: vertical/curved clay chute hugging the recessed back wall cleanly down to the floor!
+      const steps = 6;
+      const verts = [];
+      const idx = [];
+      const hw = 0.18;
+      for (let s = 0; s <= steps; s++) {
+        const u = s / steps;
+        const cx = pt.x + (fx - pt.x) * u;
+        const cy = pt.y + (fy - pt.y) * u;
+        const cz = Math.min(pt.z - 0.04, getExactCavityZ(cx, cy) + 0.12);
+        const zBack = cz + (ch.z - 0.08 - cz) * u;
+        verts.push(cx - hw, cy, zBack, cx + hw, cy, zBack);
+        if (s < steps) {
+          const a = s * 2;
+          idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+        }
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+      g.setIndex(idx);
+      g.computeVertexNormals();
+      const chute = new THREE.Mesh(g, chuteMat);
+      chute.receiveShadow = true;
+      worldGroup.add(chute);
+    } else {
+      // Low/side entry: short flush clay ramp meeting chamber floor shelf smoothly (zero gap, zero V-flap!)
+      const rampPts = [
+        { x: pt.x, y: pt.y, z: pt.z },
+        { x: fx, y: fy, z: ch.z - 0.04 }
+      ];
+      worldGroup.add(makeShelf(rampPts, 0.22, shelfMat, 0.08));
+    }
+  };
 
   const clipBoundary = (a, b, aInside, pad) => {
     let lo = 0;
@@ -509,7 +557,7 @@ export function buildTerrariumWorld(scene) {
         const p = evalTunnelFloorPose(edge, i / 20);
         fullPts.push({ x: p.x, y: p.y + 0.004, z: p.z - 0.04 });
       }
-      // Split into contiguous outside-chamber runs snapped directly to chamber rim (zero gaps, zero V-flaps!)
+      // Split into contiguous outside-chamber runs snapped directly to chamber rim + doorway connector!
       let run = [];
       const flush = () => {
         if (run.length >= 2) {
@@ -521,22 +569,26 @@ export function buildTerrariumWorld(scene) {
       };
       for (let i = 0; i < fullPts.length; i++) {
         const curr = fullPts[i];
-        const currIn = insideChamber(curr.x, curr.y, pad);
+        const currCh = findChamber(curr.x, curr.y, pad);
         if (i > 0) {
           const prev = fullPts[i - 1];
-          const prevIn = insideChamber(prev.x, prev.y, pad);
-          if (prevIn && !currIn) {
-            run.push(clipBoundary(prev, curr, true, pad));
+          const prevCh = findChamber(prev.x, prev.y, pad);
+          if (prevCh && !currCh) {
+            const bPt = clipBoundary(prev, curr, true, pad);
+            addDoorConnector(bPt, prevCh);
+            run.push(bPt);
             run.push(curr);
             continue;
           }
-          if (!prevIn && currIn) {
-            run.push(clipBoundary(prev, curr, false, pad));
+          if (!prevCh && currCh) {
+            const bPt = clipBoundary(prev, curr, false, pad);
+            addDoorConnector(bPt, currCh);
+            run.push(bPt);
             flush();
             continue;
           }
         }
-        if (currIn) flush();
+        if (currCh) flush();
         else run.push(curr);
       }
       flush();
