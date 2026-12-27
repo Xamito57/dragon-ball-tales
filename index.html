@@ -11,12 +11,24 @@
     <link
       href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700&family=IBM+Plex+Mono:wght@400;500&family=Instrument+Sans:wght@400;500;600&display=swap"
       rel="stylesheet"
+      media="print"
+      onload="this.media='all'"
     />
+    <noscript>
+      <link
+        href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700&family=IBM+Plex+Mono:wght@400;500&family=Instrument+Sans:wght@400;500;600&display=swap"
+        rel="stylesheet"
+      />
+    </noscript>
   </head>
   <body>
     <main id="app" class="viewport-shell" aria-label="Visualização 3D do Formigueiro">
       <div id="canvas-mount" class="canvas-mount"></div>
       <div id="hud-root" class="hud-root"></div>
+      <div id="boot-splash" class="boot-splash" aria-live="polite">
+        <div class="boot-title">Formigueiro</div>
+        <div class="boot-sub">Abrindo a colônia ao vivo…</div>
+      </div>
     </main>
     <script type="module" src="/src/main.js"></script>
   </body>

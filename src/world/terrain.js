@@ -33,21 +33,21 @@ function mulberry32(seed) {
   };
 }
 
-export function buildTerrariumWorld(scene) {
+export function buildTerrariumWorld(scene, isMobile = false) {
   const worldGroup = new THREE.Group();
   worldGroup.name = 'terrarium-world';
   scene.add(worldGroup);
 
   const rand = mulberry32(1337);
-  const { colorTex, bumpTex, minY, maxY } = createCutawayTextures(768, 420);
-  const surfaceTex = createSurfaceTexture();
+  const { colorTex, bumpTex, minY, maxY } = createCutawayTextures(isMobile ? 384 : 640, isMobile ? 210 : 350);
+  const surfaceTex = createSurfaceTexture(isMobile ? 256 : 384);
   const sideTex = createSideSoilTexture();
   const glassTex = createGlassOverlayTexture();
   const fungusTex = createFungusTexture();
 
-  // --- 1. Sculpted Volumetric SDF Cutaway Front Wall (optimized mesh density) ---
-  const segX = 96;
-  const segY = 58;
+  // --- 1. Sculpted Volumetric SDF Cutaway Front Wall (adaptive density for fast mobile boot) ---
+  const segX = isMobile ? 56 : 84;
+  const segY = isMobile ? 34 : 50;
   const cutGeo = new THREE.PlaneGeometry(WORLD.maxX - WORLD.minX, maxY - minY, segX, segY);
   const cutPos = cutGeo.attributes.position;
   const cutUv = cutGeo.attributes.uv;
@@ -98,8 +98,8 @@ export function buildTerrariumWorld(scene) {
   worldGroup.add(cutawayMesh);
 
   // --- 2. Asymmetric Top Surface Terrain ---
-  const tSegX = 60;
-  const tSegZ = 34;
+  const tSegX = isMobile ? 36 : 56;
+  const tSegZ = isMobile ? 20 : 32;
   const surfWidth = WORLD.maxX - WORLD.minX;
   const surfDepth = WORLD.frontZ - WORLD.minZ;
   const surfGeo = new THREE.PlaneGeometry(surfWidth, surfDepth, tSegX, tSegZ);
@@ -227,7 +227,7 @@ export function buildTerrariumWorld(scene) {
     color: 0xf4f7f5,
     map: glassTex,
     transparent: true,
-    opacity: 0.22,
+    opacity: 0.12,
     depthWrite: false
   });
   const glassPane = new THREE.Mesh(glassGeo, glassMat);
@@ -881,24 +881,25 @@ export function buildTerrariumWorld(scene) {
       const angle = Math.atan2(ty, tx);
 
       group = new THREE.Group();
-      group.position.set(mid.x, mid.y + liftY, mid.z + 0.08);
+      group.position.set(mid.x, mid.y + liftY, mid.z - 0.08);
       group.rotation.z = angle;
 
-      // Solid central clay dam completely hiding the walkway ribbon across the blocked throat
+      // Rounded clay plug tucked neatly inside the tunnel throat (never juts in front of the glass)
       const core = new THREE.Mesh(
-        new THREE.BoxGeometry(1.18, (edge.r + 0.28) * 2.15, 1.15),
+        new THREE.DodecahedronGeometry(edge.r + 0.24, 0),
         rubbleMat
       );
+      core.scale.set(1.15, 0.96, 0.85);
       group.add(core);
 
-      for (let i = 0; i < 14; i++) {
-        const span = ((i / 13) - 0.5) * (edge.r + 0.24) * 2.25;
-        const along = Math.sin(i * 2.3) * 0.42;
+      for (let i = 0; i < 10; i++) {
+        const span = ((i / 9) - 0.5) * (edge.r + 0.14) * 1.9;
+        const along = Math.sin(i * 2.3) * 0.34;
         const clod = new THREE.Mesh(
-          new THREE.DodecahedronGeometry(0.3 + (i % 3) * 0.09, 0),
+          new THREE.DodecahedronGeometry(0.22 + (i % 3) * 0.07, 0),
           i % 3 === 0 ? rubbleRimMat : rubbleMat
         );
-        clod.position.set(along, span, 0.2 + Math.cos(i * 2.1) * 0.18);
+        clod.position.set(along, span, 0.08 + Math.cos(i * 2.1) * 0.12);
         group.add(clod);
       }
       rubbleMap.set(edgeId, group);

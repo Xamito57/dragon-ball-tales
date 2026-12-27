@@ -66,7 +66,7 @@ function buildAxisSamples(ranges) {
   return pts;
 }
 
-export function buildOpenWorld(scene) {
+export function buildOpenWorld(scene, isMobile = false) {
   const rand = mulberry32(90421);
   const group = new THREE.Group();
   group.name = 'cerrado-open-world';
@@ -74,14 +74,24 @@ export function buildOpenWorld(scene) {
   // --- 1. Exact-Aligned Continuous Cerrado Terrain (240 wide x 133 deep, strictly z <= WORLD.frontZ) ---
   // Exact cuts at x = -16, x = +16, z = -8.6, and z = +5.2 ensure zero overlap or gap with the cutaway slab
   // and guarantee ZERO terrain vertices ever protrude in front of the glass window.
-  const xs = buildAxisSamples([
+  const xs = buildAxisSamples(isMobile ? [
+    [-120, -40, 8],
+    [-40, WORLD.minX, 4],
+    [WORLD.minX, WORLD.maxX, 4],
+    [WORLD.maxX, 40, 4],
+    [40, 120, 8]
+  ] : [
     [-120, -40, 5],
     [-40, WORLD.minX, 2],
     [WORLD.minX, WORLD.maxX, 2],
     [WORLD.maxX, 40, 2],
     [40, 120, 5]
   ]);
-  const zs = buildAxisSamples([
+  const zs = buildAxisSamples(isMobile ? [
+    [-128, -40, 8.8],
+    [-40, WORLD.minZ, 4],
+    [WORLD.minZ, WORLD.frontZ, 3.5]
+  ] : [
     [-128, -40, 5.5],
     [-40, WORLD.minZ, 2.2],
     [WORLD.minZ, WORLD.frontZ, 2.3]
@@ -290,7 +300,8 @@ export function buildOpenWorld(scene) {
   const canopyDryMat = new THREE.MeshLambertMaterial({ color: 0x6c7838 });
 
   const treeSpecs = [];
-  for (let attempt = 0; attempt < 260 && treeSpecs.length < 44; attempt++) {
+  const maxTrees = isMobile ? 28 : 44;
+  for (let attempt = 0; attempt < 260 && treeSpecs.length < maxTrees; attempt++) {
     const x = (rand() - 0.5) * 190;
     const z = -105 + rand() * 106.2; // Keep strictly behind z = +1.2 so canopies never overhang the glass cut
     if (x > -20.5 && x < 20.5 && z > -13.5) continue; // Respect exact nest bounds
@@ -351,7 +362,8 @@ export function buildOpenWorld(scene) {
   const ggList = [];
   const gdList = [];
 
-  for (let i = 0; i < 420; i++) {
+  const grassCount = isMobile ? 200 : 420;
+  for (let i = 0; i < grassCount; i++) {
     const x = (rand() - 0.5) * 175;
     const z = -90 + rand() * 94.4; // Keep strictly behind z = +4.4 on upper hills
     if (x > -17.2 && x < 17.2 && z > -9.4) continue; // Outside nest slab
@@ -380,7 +392,8 @@ export function buildOpenWorld(scene) {
   const rockMat = new THREE.MeshLambertMaterial({ color: 0x76503c });
   const rockGeo = new THREE.DodecahedronGeometry(1.15, 0);
   const rockList = [];
-  for (let i = 0; i < 82; i++) {
+  const rockCount = isMobile ? 44 : 82;
+  for (let i = 0; i < rockCount; i++) {
     const x = (rand() - 0.5) * 185;
     const z = -95 + rand() * 99.0; // Keep strictly behind z = +4.0 on upper hills
     if (x > -18.5 && x < 18.5 && z > -10.5) continue;

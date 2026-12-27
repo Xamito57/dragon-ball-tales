@@ -18,24 +18,45 @@ import { PheromoneField } from './ants/pheromones.js';
 import { createAntMesh } from './ants/antMesh.js';
 import { GoddessSystem } from './world/goddess.js';
 import { createHUD } from './ui/hud.js';
-import { getIdTokenOrPrompt, isEmbeddedFrame, getStandaloneHref } from './lib/firebaseClient.js';
 
 const mount = document.getElementById('canvas-mount');
 const hudRoot = document.getElementById('hud-root');
+const bootSplash = document.getElementById('boot-splash');
 const isMobilePortrait = () => window.innerWidth < 768 && window.innerHeight > window.innerWidth;
+const isMobileDevice = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '') || window.innerWidth < 768;
 
-// --- Renderer (tuned for smooth 60 FPS across desktop and mobile GPUs) ---
-const renderer = new THREE.WebGLRenderer({
-  antialias: window.devicePixelRatio <= 1.5,
-  powerPreference: 'default'
-});
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+// --- Renderer (ultra-light defaults on mobile phones so browsers open cleanly & never crash) ---
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({
+    antialias: !isMobileDevice && window.devicePixelRatio <= 1.5,
+    powerPreference: 'default'
+  });
+} catch {
+  if (bootSplash) {
+    const sub = bootSplash.querySelector('.boot-sub');
+    if (sub) sub.textContent = 'Não foi possível iniciar o 3D neste navegador. Tente atualizar ou abrir no Chrome/Safari.';
+  }
+  throw new Error('WebGL unavailable');
+}
+const getPixelRatio = () => (isMobileDevice ? 1.0 : Math.min(window.devicePixelRatio || 1, 1.5));
+renderer.setPixelRatio(getPixelRatio());
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.shadowMap.enabled = !isMobileDevice;
+if (!isMobileDevice) renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.08;
 mount.appendChild(renderer.domElement);
+
+renderer.domElement.addEventListener('webglcontextlost', (e) => {
+  e.preventDefault();
+  if (bootSplash) {
+    bootSplash.classList.remove('is-hidden');
+    bootSplash.style.display = 'flex';
+    const sub = bootSplash.querySelector('.boot-sub');
+    if (sub) sub.textContent = 'Memória gráfica esgotada neste aparelho. Recarregue a página.';
+  }
+});
 
 // --- Scene & Camera ---
 const scene = new THREE.Scene();
@@ -106,7 +127,7 @@ function showToast(message, showBrowserLink = false) {
     document.body.appendChild(toastEl);
   }
   const linkHtml = showBrowserLink
-    ? `<a href="${getStandaloneHref()}" target="_blank" rel="noopener noreferrer">Abrir no navegador</a>`
+    ? `<a href="${window.location.href}" target="_blank" rel="noopener noreferrer">Abrir no navegador</a>`
     : '';
   toastEl.innerHTML = `<span>${message}</span>${linkHtml}`;
   toastEl.style.display = 'flex';
@@ -117,8 +138,8 @@ function showToast(message, showBrowserLink = false) {
 }
 
 // --- World, Live State Mirror & Visual Systems ---
-const terrarium = buildTerrariumWorld(scene);
-const environment = buildEnvironment(scene, terrarium);
+const terrarium = buildTerrariumWorld(scene, isMobileDevice);
+const environment = buildEnvironment(scene, terrarium, isMobileDevice);
 const worldState = new WorldState(() => {});
 const pheromones = new PheromoneField(scene);
 const predator = new PredatorSystem(scene, () => {});
@@ -324,7 +345,7 @@ function upsertViewAnt(sa) {
   }
   v.name = sa.name;
   v.caste = sa.caste;
-  v.identity = sa.identity;
+  if (sa.identity) v.identity = sa.identity;
   v.targetPos.set(sa.pos.x, sa.pos.y, sa.pos.z);
   v.targetYaw = sa.yaw || 0;
   v.targetPitch = sa.pitch || 0;
@@ -356,6 +377,7 @@ function upsertViewAnt(sa) {
   return v;
 }
 
+let lastGoddessUiMs = 0;
 function applySnapshot(snap) {
   if (!snap || !snap.world) return;
   liveInfo = { live: true, viewers: Number(snap.viewers) || 1 };
@@ -392,13 +414,15 @@ function applySnapshot(snap) {
 
   latestPheromones = snap.pheromones || null;
   latestPredator = snap.predator || { active: false };
-  latestChronicle = Array.isArray(snap.chronicle) ? snap.chronicle : [];
-  remoteColony.preparedPool = Array.isArray(snap.preparedPool) ? snap.preparedPool : [];
+  const hasMeta = Array.isArray(snap.preparedPool) || Array.isArray(snap.chronicle);
+  if (Array.isArray(snap.chronicle)) latestChronicle = snap.chronicle;
+  if (Array.isArray(snap.preparedPool)) remoteColony.preparedPool = snap.preparedPool;
 
   const nextIds = new Set();
   const list = [];
   if (Array.isArray(snap.ants)) {
     for (const sa of snap.ants) {
+      if (!antViews.has(sa.id) && !sa.identity) continue;
       nextIds.add(sa.id);
       list.push(upsertViewAnt(sa));
     }
@@ -416,18 +440,23 @@ function applySnapshot(snap) {
   if (snap.archiveCounts) remoteArchive.updateCounts(snap.archiveCounts);
 
   if (hud) {
-    hud.renderChronicle(latestChronicle);
+    if (hasMeta) hud.renderChronicle(latestChronicle);
     hud.renderPulse(worldState, remoteColony.getSummary(), predator, liveInfo);
-    hud.renderRoster(remoteColony.ants, remoteColony.preparedPool, selectedAntId);
-    hud.renderGoddessReport(goddess.buildOmniscientReport(remoteColony, worldState, predator, latestChronicle, remoteArchive), remoteArchive);
+    const nowUi = performance.now();
+    if (hasMeta || nowUi - lastGoddessUiMs > 1200) {
+      lastGoddessUiMs = nowUi;
+      hud.renderRoster(remoteColony.ants, remoteColony.preparedPool, selectedAntId);
+      hud.renderGoddessReport(goddess.buildOmniscientReport(remoteColony, worldState, predator, latestChronicle, remoteArchive), remoteArchive);
+    }
     if (selectedAntId) {
       hud.renderInspector(remoteColony.getAntById(selectedAntId), followSelected);
     }
   }
 }
 
-// --- Authenticated Shared Colony Actions (Google Sign-In on demand) ---
+// --- Authenticated Shared Colony Actions (Firebase Auth lazy-loaded only on demand!) ---
 async function sendAuthorizedAction(body) {
+  const { getIdTokenOrPrompt, isEmbeddedFrame } = await import('./lib/firebaseClient.js');
   let token;
   try {
     token = await getIdTokenOrPrompt();
@@ -605,12 +634,6 @@ function connectStream() {
 }
 connectStream();
 
-// Initial fast HTTP hydration in case SSE buffers first frame
-fetch('/api/state', { cache: 'no-store' })
-  .then((r) => (r.ok ? r.json() : null))
-  .then((snap) => { if (snap) applySnapshot(snap); })
-  .catch(() => {});
-
 controls.addEventListener('start', () => {
   camGoalPos = null;
   camGoalTarget = null;
@@ -676,7 +699,7 @@ window.addEventListener('resize', () => {
   camera.fov = getCamFov();
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+  renderer.setPixelRatio(getPixelRatio());
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
 
@@ -802,9 +825,14 @@ function animate(now) {
   controls.update();
   renderer.render(scene, camera);
 
-  // Update tightly glued bubbles & labels at ~30 Hz
+  if (bootSplash && !bootSplash.classList.contains('is-hidden')) {
+    bootSplash.classList.add('is-hidden');
+    setTimeout(() => { bootSplash.remove(); }, 340);
+  }
+
+  // Update tightly glued bubbles & labels (~30 Hz desktop, ~20 Hz mobile)
   bubbleAccum += rawDt;
-  if (bubbleAccum >= 0.032) {
+  if (bubbleAccum >= (isMobileDevice ? 0.048 : 0.032)) {
     bubbleAccum = 0;
     hud.updateProjectedLabels(camera, window.innerWidth, window.innerHeight, projectToScreen, remoteColony.ants, selectedAntId);
   }

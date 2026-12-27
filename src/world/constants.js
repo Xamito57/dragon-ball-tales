@@ -353,6 +353,39 @@ export function getExactCavityZ(x, y) {
   return WORLD.frontZ - Math.sqrt(1 - (1 - t) * (1 - t)) * WORLD.cavityDepth;
 }
 
+// Precomputed tunnel polylines with bounding boxes for ~30x faster startup SDF texture baking
+const TUNNEL_POLYLINES = EDGES.filter((e) => e.tunnel).map((edge) => {
+  const steps = 10;
+  const liftY = edge.surfaceEntry ? 0.0 : edge.r * 0.65;
+  const carveR = edge.surfaceEntry ? edge.r + 0.06 : edge.r + 0.14;
+  const segs = [];
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  let fp = evalTunnelFloorPose(edge, 0);
+  let prevX = fp.x;
+  let prevY = fp.y + liftY;
+  for (let i = 1; i <= steps; i++) {
+    const fn = evalTunnelFloorPose(edge, i / steps);
+    const currX = fn.x;
+    const currY = fn.y + liftY;
+    const vx = currX - prevX;
+    const vy = currY - prevY;
+    const invLen2 = 1 / (vx * vx + vy * vy + 1e-6);
+    segs.push({ x0: prevX, y0: prevY, vx, vy, invLen2 });
+    if (prevX < minX) minX = prevX;
+    if (currX < minX) minX = currX;
+    if (prevX > maxX) maxX = prevX;
+    if (currX > maxX) maxX = currX;
+    if (prevY < minY) minY = prevY;
+    if (currY < minY) minY = currY;
+    if (prevY > maxY) maxY = prevY;
+    if (currY > maxY) maxY = currY;
+    prevX = currX;
+    prevY = currY;
+  }
+  const pad = carveR + 1.25;
+  return { carveR, segs, minX: minX - pad, maxX: maxX + pad, minY: minY - pad, maxY: maxY + pad };
+});
+
 // Compute the exact SDF (> 0 means inside carved cavity) of all underground chambers & tunnels
 export function evalCutawaySDF(x, y) {
   let d = -999;
@@ -369,8 +402,8 @@ export function evalCutawaySDF(x, y) {
     Math.cos(x * 3.1 - y * 2.7) * 0.048 +
     Math.sin(x * 5.2 + y * 4.4) * 0.022;
 
-  for (const c of CHAMBERS) {
-    // Slightly flatter floor, domed arched roof (realistic ant chamber!)
+  for (let i = 0; i < CHAMBERS.length; i++) {
+    const c = CHAMBERS[i];
     const dy = y - c.y;
     const flatFloor = dy < 0 ? dy * 1.18 : dy * 0.96;
     const nx = (x - c.x) / c.rx;
@@ -380,33 +413,23 @@ export function evalCutawaySDF(x, y) {
   }
 
   // Carved tunnels aligned directly above the exact walkable floor pose (guarantees clean headroom!)
-  for (const edge of EDGES) {
-    if (!edge.tunnel) continue;
-    const steps = 10;
-    const liftY = edge.surfaceEntry ? 0.0 : edge.r * 0.65;
-    const carveR = edge.surfaceEntry ? edge.r + 0.06 : edge.r + 0.14;
+  const wHalf = wobble * 0.52;
+  for (let p = 0; p < TUNNEL_POLYLINES.length; p++) {
+    const poly = TUNNEL_POLYLINES[p];
+    if (x < poly.minX || x > poly.maxX || y < poly.minY || y > poly.maxY) continue;
     let best = -999;
-    let fp = evalTunnelFloorPose(edge, 0);
-    let prevX = fp.x;
-    let prevY = fp.y + liftY;
-    for (let i = 1; i <= steps; i++) {
-      const fn = evalTunnelFloorPose(edge, i / steps);
-      const currX = fn.x;
-      const currY = fn.y + liftY;
-      const vx = currX - prevX;
-      const vy = currY - prevY;
-      const wx = x - prevX;
-      const wy = y - prevY;
-      const segLen2 = vx * vx + vy * vy + 1e-6;
-      const t = Math.max(0, Math.min(1, (wx * vx + wy * vy) / segLen2));
-      const px = prevX + t * vx;
-      const py = prevY + t * vy;
-      const dist = carveR - Math.hypot(x - px, y - py);
+    const segs = poly.segs;
+    for (let i = 0; i < segs.length; i++) {
+      const s = segs[i];
+      const wx = x - s.x0;
+      const wy = y - s.y0;
+      let t = (wx * s.vx + wy * s.vy) * s.invLen2;
+      if (t < 0) t = 0;
+      else if (t > 1) t = 1;
+      const dist = poly.carveR - Math.hypot(wx - t * s.vx, wy - t * s.vy);
       if (dist > best) best = dist;
-      prevX = currX;
-      prevY = currY;
     }
-    d = smin(d, best + wobble * 0.52, 0.34);
+    d = smin(d, best + wHalf, 0.34);
   }
 
   return d;

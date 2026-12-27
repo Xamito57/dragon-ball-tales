@@ -16,11 +16,11 @@ function mulberry32(seed) {
   };
 }
 
-export function buildEnvironment(scene, terrarium) {
+export function buildEnvironment(scene, terrarium, isMobile = false) {
   const rand = mulberry32(5521);
 
   // --- 0. Expansive Brazilian Cerrado Open-World Landscape (nest stays exact same size!) ---
-  const openWorld = buildOpenWorld(scene);
+  const openWorld = buildOpenWorld(scene, isMobile);
 
   // --- 1. Atmospheric Sky Gradient Backdrop (vast sphere framing the open world) ---
   const skyUniforms = {
@@ -77,18 +77,20 @@ export function buildEnvironment(scene, terrarium) {
 
   const sunLight = new THREE.DirectionalLight(0xffdca6, 2.35);
   sunLight.position.set(18, 22, 16);
-  sunLight.castShadow = true;
-  sunLight.shadow.mapSize.width = 1024;
-  sunLight.shadow.mapSize.height = 1024;
-  sunLight.shadow.camera.left = -17;
-  sunLight.shadow.camera.right = 17;
-  sunLight.shadow.camera.top = 12;
-  sunLight.shadow.camera.bottom = -14;
-  sunLight.shadow.camera.near = 4;
-  sunLight.shadow.camera.far = 52;
-  sunLight.shadow.bias = -0.0006;
-  sunLight.shadow.normalBias = 0.04;
-  sunLight.shadow.radius = 3;
+  sunLight.castShadow = !isMobile;
+  if (!isMobile) {
+    sunLight.shadow.mapSize.width = 1024;
+    sunLight.shadow.mapSize.height = 1024;
+    sunLight.shadow.camera.left = -17;
+    sunLight.shadow.camera.right = 17;
+    sunLight.shadow.camera.top = 12;
+    sunLight.shadow.camera.bottom = -14;
+    sunLight.shadow.camera.near = 4;
+    sunLight.shadow.camera.far = 52;
+    sunLight.shadow.bias = -0.0006;
+    sunLight.shadow.normalBias = 0.04;
+    sunLight.shadow.radius = 2;
+  }
   scene.add(sunLight);
 
   // Soft oblique rim light on cutaway clay & ant chitin silhouettes
@@ -97,7 +99,7 @@ export function buildEnvironment(scene, terrarium) {
   scene.add(rimLight);
 
   // Subtle ambient floor bounce so underside of cutaway isn't crushed black
-  const ambientFill = new THREE.AmbientLight(0x9a7a60, 0.42);
+  const ambientFill = new THREE.AmbientLight(0x9a7a60, isMobile ? 0.58 : 0.42);
   scene.add(ambientFill);
 
   // --- 3. Swaying Grass Tufts (batched into 2 InstancedMeshes for 80x fewer draw calls!) ---
@@ -109,7 +111,8 @@ export function buildEnvironment(scene, terrarium) {
   const greenMatrices = [];
   const dryMatrices = [];
   const tmpDummy = new THREE.Object3D();
-  for (let i = 0; i < 120; i++) {
+  const grassCount = isMobile ? 56 : 120;
+  for (let i = 0; i < grassCount; i++) {
     const x = WORLD.minX + 0.5 + rand() * (WORLD.maxX - WORLD.minX - 1.0);
     const z = WORLD.minZ + 0.4 + rand() * (WORLD.frontZ - WORLD.minZ - 1.4);
     if (Math.hypot(x + 6.2, z - 2.8) < 2.2) continue;
@@ -172,7 +175,7 @@ export function buildEnvironment(scene, terrarium) {
   scene.add(twigInst);
 
   // --- 4. Floating Golden Dust Motes / Pollen (lighter count) ---
-  const moteCount = 42;
+  const moteCount = isMobile ? 20 : 42;
   const moteGeo = new THREE.BufferGeometry();
   const motePos = new Float32Array(moteCount * 3);
   for (let i = 0; i < moteCount; i++) {
@@ -192,7 +195,7 @@ export function buildEnvironment(scene, terrarium) {
   scene.add(dustMotes);
 
   // --- 5. Slanted 3D Rain Streaks (lighter count) ---
-  const rainCount = 200;
+  const rainCount = isMobile ? 90 : 200;
   const rainPos = new Float32Array(rainCount * 6);
   const rainVel = [];
   for (let i = 0; i < rainCount; i++) {

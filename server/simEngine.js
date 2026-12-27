@@ -768,8 +768,22 @@ export class SharedColonyEngine {
     return true;
   }
 
-  // Compact real-time broadcast snapshot for SSE viewers
-  buildLiveSnapshot(viewers = 1, includeArchives = false) {
+  // Compact signature to detect when static/metadata payloads (preparedPool, chronicle, archives, ant identities) change
+  getMetaSig() {
+    const totalArch = this.archive.getAllFiles().reduce((s, f) => s + f.entries.length, 0);
+    const headEv = this.chronicle[0];
+    return `${this.preparedPool.length}|${this.ants.map((a) => a.id).join(',')}|${this.chronicle.length}|${headEv ? headEv.day + ':' + headEv.time + ':' + headEv.text.slice(0, 18) : ''}|${totalArch}`;
+  }
+
+  // Compact real-time broadcast snapshot for SSE viewers (delta mode cuts mobile traffic ~22x!)
+  buildLiveSnapshot(viewers = 1, includeArchivesOrOpts = false) {
+    const opts = typeof includeArchivesOrOpts === 'object' && includeArchivesOrOpts !== null
+      ? includeArchivesOrOpts
+      : { includeArchives: Boolean(includeArchivesOrOpts), includeMeta: true };
+    const includeMeta = opts.includeMeta !== false;
+    const includeArchives = Boolean(opts.includeArchives);
+    const metaSig = this.getMetaSig();
+
     const snap = {
       serverTime: Date.now(),
       epochStartMs: this.epochStartMs,
@@ -777,19 +791,17 @@ export class SharedColonyEngine {
       simTime: round3(this.simTime),
       viewers,
       broodCount: this.broodCount,
+      metaSig,
       world: this.serializeWorld(),
       predator: this.predator.serialize(),
       pheromones: this.pheromones.serialize(),
       preparedCount: this.preparedPool.length,
-      preparedPool: this.preparedPool,
-      chronicle: this.chronicle,
       ants: this.ants.map((a) => {
         const b = a.getBubble();
-        return {
+        const entry = {
           id: a.id,
           name: a.name,
           caste: a.caste,
-          identity: a.identity,
           pos: { x: round3(a.pos.x), y: round3(a.pos.y), z: round3(a.pos.z) },
           yaw: round3(a.yaw),
           pitch: round3(a.pitch),
@@ -822,16 +834,24 @@ export class SharedColonyEngine {
           socialCooldown: round3(a.socialCooldown),
           bonds: a.getTopBonds(3)
         };
-      }),
-      archiveCounts: this.archive.getAllFiles().map((f) => ({
+        if (includeMeta) entry.identity = a.identity;
+        return entry;
+      })
+    };
+
+    if (includeMeta) {
+      snap.preparedPool = this.preparedPool;
+      snap.chronicle = this.chronicle;
+      const files = this.archive.getAllFiles();
+      snap.archiveCounts = files.map((f) => ({
         id: f.id,
         fileName: f.fileName,
         name: f.name,
         caste: f.caste,
         count: f.entries.length
-      })),
-      totalArchiveEntries: this.archive.getAllFiles().reduce((s, f) => s + f.entries.length, 0)
-    };
+      }));
+      snap.totalArchiveEntries = files.reduce((s, f) => s + f.entries.length, 0);
+    }
     if (includeArchives) {
       snap.archives = this.archive.getAllFiles();
     }

@@ -186,17 +186,16 @@ export function createCutawayTextures(width = 768, height = 420) {
 
   const colorTex = new THREE.CanvasTexture(colorCanvas);
   colorTex.colorSpace = THREE.SRGBColorSpace;
-  colorTex.anisotropy = 4;
+  colorTex.anisotropy = width >= 512 ? 4 : 1;
 
   const bumpTex = new THREE.CanvasTexture(bumpCanvas);
-  bumpTex.anisotropy = 4;
+  bumpTex.anisotropy = width >= 512 ? 4 : 1;
 
   return { colorTex, bumpTex, minY, maxY };
 }
 
 // Surface soil & dry grass/serrapilheira texture
-export function createSurfaceTexture() {
-  const size = 512;
+export function createSurfaceTexture(size = 384) {
   const c = document.createElement('canvas');
   c.width = size;
   c.height = size;
@@ -230,7 +229,8 @@ export function createSurfaceTexture() {
 
   // Hand-scattered dry leaf specks & twigs across the surface texture
   const rand = mulberry32(991);
-  for (let i = 0; i < 420; i++) {
+  const speckCount = Math.round(size * 0.8);
+  for (let i = 0; i < speckCount; i++) {
     ctx.fillStyle = rand() < 0.5 ? 'rgba(92,58,34,0.34)' : 'rgba(156,112,62,0.28)';
     ctx.beginPath();
     ctx.ellipse(rand() * size, rand() * size, 2 + rand() * 5, 1 + rand() * 2.5, rand() * Math.PI, 0, Math.PI * 2);
@@ -242,7 +242,7 @@ export function createSurfaceTexture() {
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(2, 1.4);
-  tex.anisotropy = 4;
+  tex.anisotropy = size >= 384 ? 4 : 1;
   return tex;
 }
 

@@ -5,6 +5,7 @@
 import express from 'express';
 import fs from 'fs';
 import path from 'path';
+import zlib from 'zlib';
 import { fileURLToPath } from 'url';
 import { initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
@@ -95,12 +96,27 @@ function ensureReady() {
   return readyPromise;
 }
 
-function broadcast(includeArchives = false) {
+function broadcast(forceMeta = false) {
   if (clients.size === 0) return;
-  const payload = `data: ${JSON.stringify(engine.buildLiveSnapshot(clients.size, includeArchives))}\n\n`;
+  const metaSig = engine.getMetaSig();
+  let leanPayload = null;
+  let fullPayload = null;
+
   clients.forEach((res) => {
     try {
-      res.write(payload);
+      const needsMeta = forceMeta || res._lastMetaSig !== metaSig;
+      if (needsMeta) {
+        if (!fullPayload) {
+          fullPayload = `data: ${JSON.stringify(engine.buildLiveSnapshot(clients.size, { includeMeta: true, includeArchives: false }))}\n\n`;
+        }
+        res.write(fullPayload);
+        res._lastMetaSig = metaSig;
+      } else {
+        if (!leanPayload) {
+          leanPayload = `data: ${JSON.stringify(engine.buildLiveSnapshot(clients.size, { includeMeta: false, includeArchives: false }))}\n\n`;
+        }
+        res.write(leanPayload);
+      }
     } catch {
       clients.delete(res);
     }
@@ -121,7 +137,7 @@ setInterval(() => {
   engine.lastTickMs = now;
   broadcastAccum += dt;
   flushAccum += dt;
-  if (broadcastAccum >= 0.22) {
+  if (broadcastAccum >= 0.25) {
     broadcastAccum = 0;
     broadcast(false);
   }
@@ -198,7 +214,9 @@ app.get('/api/stream', async (req, res) => {
     res.flushHeaders?.();
 
     clients.add(res);
-    res.write(`data: ${JSON.stringify(engine.buildLiveSnapshot(clients.size, true))}\n\n`);
+    const initial = engine.buildLiveSnapshot(clients.size, { includeMeta: true, includeArchives: true });
+    res._lastMetaSig = initial.metaSig;
+    res.write(`data: ${JSON.stringify(initial)}\n\n`);
 
     const keepAlive = setInterval(() => {
       try {
@@ -292,9 +310,50 @@ app.post('/api/action', requireVerifiedUser, async (req, res) => {
 });
 
 const distDir = path.join(__dirname, 'dist');
-app.use(express.static(distDir));
-app.get('/{*splat}', (_req, res) => {
-  res.sendFile(path.join(distDir, 'index.html'));
+const gzipCache = new Map();
+function sendStaticWithGzip(req, res, filePath, contentType, cacheControl) {
+  let entry = gzipCache.get(filePath);
+  if (!entry) {
+    try {
+      const raw = fs.readFileSync(filePath);
+      const gz = zlib.gzipSync(raw, { level: 6 });
+      entry = { raw, gz };
+      gzipCache.set(filePath, entry);
+    } catch {
+      return false;
+    }
+  }
+  res.setHeader('Content-Type', contentType);
+  res.setHeader('Cache-Control', cacheControl);
+  res.setHeader('Vary', 'Accept-Encoding');
+  if (String(req.headers['accept-encoding'] || '').includes('gzip')) {
+    res.setHeader('Content-Encoding', 'gzip');
+    res.end(entry.gz);
+  } else {
+    res.end(entry.raw);
+  }
+  return true;
+}
+
+app.use('/assets', (req, res, next) => {
+  const safeName = path.basename(req.path || '');
+  if (!safeName || safeName !== (req.path || '').replace(/^\/+/, '')) return next();
+  const filePath = path.join(distDir, 'assets', safeName);
+  const ext = path.extname(safeName).toLowerCase();
+  const mime = ext === '.js' ? 'application/javascript; charset=utf-8'
+    : ext === '.css' ? 'text/css; charset=utf-8'
+      : null;
+  if (mime && sendStaticWithGzip(req, res, filePath, mime, 'public, max-age=31536000, immutable')) {
+    return undefined;
+  }
+  return next();
+});
+app.use(express.static(distDir, { index: false, maxAge: '1h' }));
+app.get('/{*splat}', (req, res) => {
+  const indexPath = path.join(distDir, 'index.html');
+  if (!sendStaticWithGzip(req, res, indexPath, 'text/html; charset=utf-8', 'no-store, no-cache, must-revalidate')) {
+    res.sendFile(indexPath);
+  }
 });
 
 const PORT = Number(process.env.PORT) || 8080;
