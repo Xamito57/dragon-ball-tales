@@ -18,7 +18,7 @@ const firebaseConfig = JSON.parse(fs.readFileSync(configPath, 'utf8'));
 
 const adminApp = initializeApp({ projectId: firebaseConfig.projectId });
 const db = getFirestore(adminApp, firebaseConfig.firestoreDatabaseId);
-db.settings({ ignoreUndefinedProperties: true });
+db.settings({ ignoreUndefinedProperties: true, preferRest: true });
 const adminAuth = getAuth(adminApp);
 
 const STATE_REF = db.collection('colony_state').doc('main');
@@ -29,10 +29,11 @@ const ACTIONS_COL = db.collection('observer_actions');
 const engine = new SharedColonyEngine();
 const clients = new Set();
 let readyPromise = null;
+let isReady = false;
 let persisting = false;
 
 async function persistToFirestore(forceAll = false) {
-  if (persisting) return;
+  if (persisting || (!isReady && !forceAll)) return;
   persisting = true;
   try {
     const writes = [];
@@ -69,24 +70,38 @@ async function persistToFirestore(forceAll = false) {
   }
 }
 
+function withTimeout(promise, ms, label) {
+  let timer;
+  return Promise.race([
+    promise.finally(() => clearTimeout(timer)),
+    new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms);
+    })
+  ]);
+}
+
 async function initEngine() {
+  const t0 = Date.now();
   try {
-    const [stateSnap, eventsSnap, archSnap] = await Promise.all([
-      STATE_REF.get(),
-      EVENTS_REF.get(),
-      ARCHIVES_COL.get()
-    ]);
+    console.log('Loading colony from Firestore...');
+    const [stateSnap, eventsSnap, archSnap] = await withTimeout(
+      Promise.all([STATE_REF.get(), EVENTS_REF.get(), ARCHIVES_COL.get()]),
+      12000,
+      'Firestore load'
+    );
     const stateDoc = stateSnap.exists ? stateSnap.data() : null;
     const eventsDoc = eventsSnap.exists ? eventsSnap.data() : null;
     const archDocs = archSnap.docs.map((d) => d.data());
     const hydrated = engine.hydrateFromDocs(stateDoc, eventsDoc, archDocs);
     const caught = engine.catchUpTo(Date.now());
+    isReady = true;
+    console.log(`Colony initialized (hydrated=${hydrated}, ants=${engine.ants.length}, catchup=${caught.toFixed(1)}s, ms=${Date.now() - t0})`);
     if (!hydrated || caught > 1) {
-      await persistToFirestore(!hydrated);
+      persistToFirestore(!hydrated).catch(() => {});
     }
-    console.log(`Colony initialized (hydrated=${hydrated}, ants=${engine.ants.length}, catchup=${caught.toFixed(1)}s)`);
   } catch (err) {
     console.error('Firestore load failed:', err?.message || err);
+    readyPromise = null;
     throw err;
   }
 }
@@ -128,7 +143,7 @@ let lastLoopMs = Date.now();
 let broadcastAccum = 0;
 let flushAccum = 0;
 setInterval(() => {
-  if (!readyPromise) return;
+  if (!isReady) return;
   const now = Date.now();
   const dt = Math.max(0, Math.min(0.5, (now - lastLoopMs) / 1000));
   lastLoopMs = now;
@@ -172,33 +187,30 @@ async function requireVerifiedUser(req, res, next) {
 const app = express();
 app.use(express.json({ limit: '64kb' }));
 
-app.get('/api/health', async (_req, res) => {
-  try {
-    await ensureReady();
-    res.json({
-      ok: true,
-      alive: true,
-      day: engine.worldState.day,
-      clock: engine.worldState.getFormattedClock(),
-      activeAnts: engine.ants.length,
-      preparedAnts: engine.preparedPool.length,
-      viewers: clients.size,
-      lastTickMs: engine.lastTickMs
-    });
-  } catch {
-    res.status(503).json({ ok: false, error: 'Colônia iniciando.' });
-  }
+app.get('/api/health', (_req, res) => {
+  if (!readyPromise) ensureReady().catch(() => {});
+  res.json({
+    ok: true,
+    ready: isReady,
+    alive: true,
+    day: engine.worldState.day,
+    clock: engine.worldState.getFormattedClock(),
+    activeAnts: engine.ants.length,
+    preparedAnts: engine.preparedPool.length,
+    viewers: clients.size,
+    lastTickMs: engine.lastTickMs
+  });
 });
 
 app.get('/api/state', async (_req, res) => {
   try {
     await ensureReady();
     const caught = engine.catchUpTo(Date.now());
-    if (caught > 2) await persistToFirestore(false);
+    if (caught > 2) persistToFirestore(false).catch(() => {});
     res.setHeader('Cache-Control', 'no-store');
     res.json(engine.buildLiveSnapshot(clients.size, true));
   } catch (err) {
-    res.status(500).json({ error: 'Falha ao carregar estado da colônia.' });
+    res.status(503).json({ error: 'Falha ao carregar estado da colônia.' });
   }
 });
 
